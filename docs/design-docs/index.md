@@ -18,6 +18,7 @@ feature — what approach was chosen and why.
 | Migration Guardrails   | [migration-guardrails.md](features/migration-guardrails.md)     | Build-time migration safety with SQL review + Neon backup |
 | Pagination             | [pagination.md](features/pagination.md)                         | Offset-based pagination for users and events list APIs    |
 | Punch Share Link       | [punch-share-link.md](features/punch-share-link.md)             | Public read-only attendance link behind a random token    |
+| Punch 無需出席         | [punch-exemption.md](features/punch-exemption.md)               | Excuse a member from a rehearsal so it is not counted     |
 
 ## Architecture Decision Records
 

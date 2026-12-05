@@ -3,8 +3,9 @@ export const dynamic = "force-dynamic";
 import { cache } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { getPunchSharedStats, type SharedAttendance } from "@/services/punch.service";
+import { getPunchSharedStats } from "@/services/punch.service";
 import { punchShareLabels } from "@/lib/constants";
+import { PUNCH_MARK } from "@/lib/punch-attendance";
 import { formatPercent } from "@/lib/formatters";
 import {
   formatDateOnlyDisplay,
@@ -29,9 +30,6 @@ type Params = { params: Promise<{ token: string }> };
 
 // Shared by generateMetadata and the page so the stats load once per request
 const loadStats = cache(getPunchSharedStats);
-
-// Same marks as the Excel export; null (not on the roster that day) stays blank
-const MARK: Record<Exclude<SharedAttendance, null>, string> = { present: "✓", absent: "✗" };
 
 export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { token } = await params;
@@ -107,10 +105,11 @@ export default async function PunchSharedPage({ params }: Params) {
                       <TableCell
                         key={date}
                         className={
-                          status === "absent" ? "text-center text-muted-foreground" : "text-center"
+                          status === "present" ? "text-center" : "text-center text-muted-foreground"
                         }
                       >
-                        {status ? MARK[status] : ""}
+                        {/* Same marks as the Excel export; not on the roster that day stays blank */}
+                        {status ? PUNCH_MARK[status] : ""}
                       </TableCell>
                     );
                   })}

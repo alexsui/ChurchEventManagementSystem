@@ -2,6 +2,7 @@ import { randomBytes } from "crypto";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@/generated/prisma/client";
 import { taipeiToday } from "@/lib/taipei-date";
+import { isActiveOn, punchDayStatus, type PunchDayStatus } from "@/lib/punch-attendance";
 
 /**
  * 打卡 (punch) activities: members self check-in once per day over a date range.
@@ -45,17 +46,14 @@ function isUniqueViolation(error: unknown): boolean {
   return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
 }
 
-/** A member is active on a date when joinedOn <= date <= leftOn (leftOn empty = still a member). */
-function isActiveOn(date: string, joinedOn: string, leftOn: string | null): boolean {
-  return joinedOn <= date && (leftOn === null || date <= leftOn);
-}
-
 // ==================== Statistics ====================
 
 export interface PunchMemberInput {
   joinedOn: string;
   leftOn: string | null;
   punchedDates: string[];
+  /** 無需出席 dates */
+  exemptDates?: string[];
 }
 
 export interface PunchMemberStats {
@@ -68,12 +66,17 @@ export interface PunchMemberStats {
 
 /**
  * Attendance rate = rehearsals the member punched ÷ rehearsals held while they were
- * on the roster (joinedOn..leftOn inclusive). `dates` are all rehearsal dates.
+ * on the roster (joinedOn..leftOn inclusive), not counting 無需出席 dates they skipped.
+ * `dates` are all rehearsal dates.
  */
 export function computePunchStats(dates: string[], member: PunchMemberInput): PunchMemberStats {
-  const eligibleDates = dates.filter((date) => isActiveOn(date, member.joinedOn, member.leftOn));
-  const punched = new Set(member.punchedDates);
-  const attendedDates = eligibleDates.filter((date) => punched.has(date));
+  const statuses = dates.map((date) => ({ date, status: punchDayStatus(date, member) }));
+  const eligibleDates = statuses
+    .filter(({ status }) => status === "present" || status === "absent")
+    .map(({ date }) => date);
+  const attendedDates = statuses
+    .filter(({ status }) => status === "present")
+    .map(({ date }) => date);
   return {
     attendedDates,
     attended: attendedDates.length,
@@ -183,6 +186,10 @@ export async function getPunchActivityDetail(activityId: string) {
               punchedBy: { select: { name: true } },
             },
           },
+          exemptions: {
+            orderBy: { date: "desc" },
+            select: { id: true, date: true, createdBy: { select: { name: true } } },
+          },
         },
       },
     },
@@ -203,6 +210,11 @@ export async function getPunchActivityDetail(activityId: string) {
   const members = activity.members.map((member) => {
     const joinedOn = formatDateOnly(member.joinedOn);
     const leftOn = member.leftOn ? formatDateOnly(member.leftOn) : null;
+    const exemptions = member.exemptions.map((e) => ({
+      id: e.id,
+      date: formatDateOnly(e.date),
+      createdBy: e.createdBy ? { name: e.createdBy.name } : null,
+    }));
     return {
       memberId: member.id,
       userId: member.userId,
@@ -214,6 +226,7 @@ export async function getPunchActivityDetail(activityId: string) {
         joinedOn,
         leftOn,
         punchedDates: member.records.map((r) => formatDateOnly(r.date)),
+        exemptDates: exemptions.map((e) => e.date),
       }),
       // punchedBy is the admin who made up the punch; null = self check-in
       records: member.records.map((r) => ({
@@ -222,6 +235,8 @@ export async function getPunchActivityDetail(activityId: string) {
         punchedAt: r.punchedAt,
         punchedBy: r.punchedBy ? { name: r.punchedBy.name } : null,
       })),
+      // 無需出席 dates, including ones marked ahead of time; createdBy is the admin who marked it
+      exemptions,
     };
   });
 
@@ -271,12 +286,10 @@ export async function regeneratePunchShareToken(activityId: string) {
   return { shareToken };
 }
 
-/** Per rehearsal date: punched, missed, or null when the member was not on the roster that day. */
-export type SharedAttendance = "present" | "absent" | null;
-
 /**
  * Read-only stats for the public share page, or null for an unknown or malformed token.
- * Selects only what the page shows: no phone numbers, ids, or who made up a punch.
+ * Selects only what the page shows: no phone numbers, ids, or who made up a punch or
+ * marked 無需出席.
  */
 export async function getPunchSharedStats(token: string) {
   if (!SHARE_TOKEN_RE.test(token)) return null;
@@ -293,6 +306,7 @@ export async function getPunchSharedStats(token: string) {
           leftOn: true,
           user: { select: { name: true } },
           records: { select: { date: true } },
+          exemptions: { select: { date: true } },
         },
       },
     },
@@ -304,6 +318,7 @@ export async function getPunchSharedStats(token: string) {
     joinedOn: formatDateOnly(m.joinedOn),
     leftOn: m.leftOn ? formatDateOnly(m.leftOn) : null,
     punchedDates: m.records.map((r) => formatDateOnly(r.date)),
+    exemptDates: m.exemptions.map((e) => formatDateOnly(e.date)),
   }));
   // Same rule as the admin page: any date with at least one punch is a rehearsal
   const dates = [...new Set(members.flatMap((m) => m.punchedDates))].sort();
@@ -315,16 +330,12 @@ export async function getPunchSharedStats(token: string) {
     dates,
     members: members.map((m) => {
       const stats = computePunchStats(dates, m);
-      const attended = new Set(stats.attendedDates);
       return {
         name: m.name,
         attended: stats.attended,
         eligible: stats.eligible,
         rate: stats.rate,
-        attendance: dates.map((date): SharedAttendance => {
-          if (!isActiveOn(date, m.joinedOn, m.leftOn)) return null;
-          return attended.has(date) ? "present" : "absent";
-        }),
+        attendance: dates.map((date): PunchDayStatus => punchDayStatus(date, m)),
       };
     }),
   };
@@ -394,6 +405,14 @@ export async function deletePunchDate(activityId: string, date: string) {
   return { count: result.count };
 }
 
+/**
+ * A punch wins over 無需出席, so clear any mark on that date. Otherwise deleting a mistaken
+ * punch later would silently turn the date back into 無需出席 instead of 缺席.
+ */
+async function clearExemption(memberId: string, date: Date) {
+  await prisma.punchExemption.deleteMany({ where: { memberId, date } });
+}
+
 // ==================== Admin make-up punches (補打卡) ====================
 
 /**
@@ -423,7 +442,9 @@ export async function makeUpPunch(
   }
 
   try {
-    return await prisma.punchRecord.create({ data: { memberId, date: day, punchedById } });
+    const record = await prisma.punchRecord.create({ data: { memberId, date: day, punchedById } });
+    await clearExemption(memberId, day);
+    return record;
   } catch (error) {
     if (isUniqueViolation(error)) {
       throw new PunchServiceError("Already punched on this date", "ALREADY_PUNCHED");
@@ -438,6 +459,60 @@ export async function deletePunchRecord(activityId: string, memberId: string, re
   const result = await prisma.punchRecord.deleteMany({ where: { id: recordId, memberId } });
   if (result.count === 0) {
     throw new PunchServiceError("Punch record not found", "RECORD_NOT_FOUND");
+  }
+}
+
+// ==================== 無需出席 (exemptions) ====================
+
+/**
+ * Admin marks that a member is not expected on a date, ahead of time or after the fact,
+ * so it does not count toward their 應出席. Future dates are allowed.
+ */
+export async function exemptPunchDate(
+  activityId: string,
+  memberId: string,
+  date: string,
+  createdById: string
+) {
+  const activity = await requireActivity(activityId);
+  const member = await requireMember(activityId, memberId);
+  const day = parseDateOnly(date);
+
+  if (date < formatDateOnly(activity.startDate) || date > formatDateOnly(activity.endDate)) {
+    throw new PunchServiceError("Date is outside the activity period", "OUT_OF_RANGE");
+  }
+  const leftOn = member.leftOn ? formatDateOnly(member.leftOn) : null;
+  if (!isActiveOn(date, formatDateOnly(member.joinedOn), leftOn)) {
+    throw new PunchServiceError("Member is not on the roster on this date", "NOT_ON_ROSTER");
+  }
+  // The punch would win anyway; refusing keeps an attended date from looking excused
+  const punched = await prisma.punchRecord.findUnique({
+    where: { memberId_date: { memberId, date: day } },
+  });
+  if (punched) {
+    throw new PunchServiceError("Already punched on this date", "ALREADY_PUNCHED");
+  }
+
+  try {
+    return await prisma.punchExemption.create({ data: { memberId, date: day, createdById } });
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      throw new PunchServiceError("Already marked on this date", "ALREADY_EXEMPT");
+    }
+    throw error;
+  }
+}
+
+/** Undo a 無需出席 mark; the date counts toward 應出席 again. */
+export async function deletePunchExemption(
+  activityId: string,
+  memberId: string,
+  exemptionId: string
+) {
+  await requireMember(activityId, memberId);
+  const result = await prisma.punchExemption.deleteMany({ where: { id: exemptionId, memberId } });
+  if (result.count === 0) {
+    throw new PunchServiceError("Exemption not found", "EXEMPTION_NOT_FOUND");
   }
 }
 
@@ -513,9 +588,10 @@ export async function punchToday(activityId: string, userId: string, now = new D
   }
 
   try {
-    return await prisma.punchRecord.create({
-      data: { memberId: member.id, date: parseDateOnly(today) },
-    });
+    const day = parseDateOnly(today);
+    const record = await prisma.punchRecord.create({ data: { memberId: member.id, date: day } });
+    await clearExemption(member.id, day);
+    return record;
   } catch (error) {
     if (isUniqueViolation(error)) {
       throw new PunchServiceError("Already punched today", "ALREADY_PUNCHED");

@@ -1,5 +1,6 @@
 import * as XLSX from "xlsx";
 import { formatPercent } from "@/lib/formatters";
+import { PUNCH_MARK, punchDayStatus } from "@/lib/punch-attendance";
 
 interface RegistrationRow {
   userName: string;
@@ -183,6 +184,7 @@ export interface PunchExportData {
     attended: number;
     eligible: number;
     rate: number | null;
+    exemptions: { date: string }[];
   }[];
 }
 
@@ -201,7 +203,12 @@ export function exportPunchStatsToExcel(data: PunchExportData) {
   const wsData = [
     headers,
     ...data.members.map((m) => {
-      const attended = new Set(m.attendedDates);
+      const days = {
+        joinedOn: m.joinedOn,
+        leftOn: m.leftOn,
+        punchedDates: m.attendedDates,
+        exemptDates: m.exemptions.map((e) => e.date),
+      };
       return [
         m.name ?? "",
         m.phone ?? "",
@@ -212,8 +219,8 @@ export function exportPunchStatsToExcel(data: PunchExportData) {
         formatPercent(m.rate),
         // Blank when the date is outside this member's roster window
         ...data.dates.map((date) => {
-          if (date < m.joinedOn || (m.leftOn !== null && date > m.leftOn)) return "";
-          return attended.has(date) ? "✓" : "✗";
+          const status = punchDayStatus(date, days);
+          return status ? PUNCH_MARK[status] : "";
         }),
       ];
     }),
