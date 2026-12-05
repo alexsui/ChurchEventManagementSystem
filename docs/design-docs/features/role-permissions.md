@@ -68,7 +68,7 @@ Update `src/lib/authorization.ts`:
 
 Sub-page under existing users management:
 
-- Matrix table: rows = 7 non-ADMIN roles, columns = 8 modules
+- Matrix table: rows = 7 non-ADMIN roles, columns = 7 modules (`users` is not shown)
 - Each cell has two checkboxes: read / write
 - Write checked → read auto-checked (write implies read)
 - "儲存" button for bulk save via `PUT /api/role-permissions`
@@ -88,16 +88,15 @@ Sub-page under existing users management:
 
 **Module display names:**
 
-| Module        | Label      |
-| ------------- | ---------- |
-| events        | 活動管理   |
-| registrations | 報名管理   |
-| attendance    | 出席管理   |
-| assignments   | 任務分配   |
-| users         | 使用者管理 |
-| teams         | 小組管理   |
-| budget        | 預算管理   |
-| reports       | 報表       |
+| Module        | Label    |
+| ------------- | -------- |
+| events        | 活動管理 |
+| registrations | 報名管理 |
+| attendance    | 出席管理 |
+| assignments   | 任務分配 |
+| teams         | 小組管理 |
+| budget        | 預算管理 |
+| reports       | 報表     |
 
 ### 5. Admin Navigation Enforcement
 
@@ -107,12 +106,13 @@ Update admin layout (`src/app/admin/layout.tsx`):
 - Filter nav items by whether role has `read` permission for the associated module
 - ADMIN always sees all tabs
 
-| Nav Tab    | Required Module      |
-| ---------- | -------------------- |
-| 活動管理   | `events:read`        |
-| 報名管理   | `registrations:read` |
-| 出席管理   | `attendance:read`    |
-| 使用者管理 | `users:read`         |
+| Nav Tab      | Required Module                                                                              |
+| ------------ | -------------------------------------------------------------------------------------------- |
+| 活動管理     | `events:read`, or `read` on any of `registrations` / `attendance` / `assignments` / `budget` |
+| 使用者管理   | ADMIN only                                                                                   |
+| 組別管理     | `teams:read`                                                                                 |
+| 打卡管理     | `attendance:read`                                                                            |
+| QR Code 分享 | same as 活動管理                                                                             |
 
 Real enforcement remains at API level (403 on unauthorized API calls).
 

@@ -163,11 +163,7 @@ model EventSession {
 
 ### 6.2 Navigation
 
-在 admin layout 的 `navItems` 新增：
-
-```ts
-{ href: "/admin/assignments", label: "作業管理", icon: BookCheck, module: "assignments" }
-```
+側邊欄（admin layout 的 `navItems`）沒有作業管理項目；作業透過活動詳情頁 `/admin/events/[eventId]` 的「作業」tab 進入。
 
 ### 6.3 Event 表單修改
 

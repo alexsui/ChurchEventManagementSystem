@@ -4,7 +4,7 @@
 | :------ | :------------------------------------------------------------------- |
 | Version | v1.0                                                                 |
 | Date    | 2026-12-05                                                           |
-| Status  | On dev; production pending                                           |
+| Status  | In production (2026-12-05)                                           |
 | Scope   | Excusing a punch (打卡) member from a rehearsal so it is not counted |
 
 ---

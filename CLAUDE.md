@@ -38,7 +38,7 @@ Conventions:
 
 - **Service layer**: Business logic lives in `src/services/*.service.ts`. Services throw custom `*ServiceError` classes (e.g., `RegistrationServiceError`).
 - **API routes**: Thin handlers — authenticate, authorize, call service, return JSON. No business logic in routes.
-- **Chinese UI strings**: All labels and display text go in `src/lib/constants.ts`. Components import from there.
+- **Chinese UI strings**: Put new labels and display text in `src/lib/constants.ts` and import them in components. Many existing components still hardcode their strings.
 - **Permissions**: Use `hasPermission(role, module, action)` from `src/lib/authorization.ts`. ADMIN role bypasses all checks.
 
 ## Documentation
@@ -74,5 +74,5 @@ Starting a session:
 
 Ending a session:
 
-1. Update the active ExecPlan's Progress section
+1. Update the active ExecPlan's Progress section. When the plan is finished, check off its Progress items and move it from `docs/exec-plans/active/` to `docs/exec-plans/completed/`
 2. Update `docs/exec-plans/tech-debt.md` if debt was introduced or resolved

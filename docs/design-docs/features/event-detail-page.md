@@ -65,17 +65,18 @@ Back button, event title, status/category badges, edit button.
 ┌──────────────────────────────────────────────────┐
 │ ← Event Title          [Status Badge] [Edit]     │
 ├──────────────────────────────────────────────────┤
-│ [活動資訊] [報名] [出席] [作業] [預算]              │
+│ [活動資訊] [報名] [出席] [作業] [預算] [工作小組] │
 ├──────────────────────────────────────────────────┤
 │  (tab content)                                   │
 └──────────────────────────────────────────────────┘
 ```
 
-- **活動資訊** (default tab): Event info card, status management, sessions table, event teams section
+- **活動資訊** (default tab): Event info card, status management, sessions table
 - **報名**: `<RegistrationsPanel eventId={eventId} />`
 - **出席**: `<AttendancePanel eventId={eventId} />`
 - **作業**: `<AssignmentsPanel eventId={eventId} />`
 - **預算**: `<BudgetPanel eventId={eventId} />`
+- **工作小組**: `<EventTeamsSection eventId={eventId} canWrite={canWriteTeams} />`
 
 ## Permissions & Tab Visibility
 
@@ -86,6 +87,7 @@ Tabs are conditionally rendered based on module permissions:
 - 出席 — visible if `attendance:read`
 - 作業 — visible if `assignments:read`
 - 預算 — visible if `budget:read`
+- 工作小組 — visible if `teams:read`
 
 Write permission gates (add/edit/delete buttons) are handled inside each panel via `useAdminPermissions`.
 

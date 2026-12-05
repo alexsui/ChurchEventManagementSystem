@@ -221,8 +221,8 @@ Xata 的 15 GB 免費儲存很吸引人，但深入研究後發現有嚴重問�
 1. 在 [neon.com](https://neon.com) 建立免費專案（選 `us-east-1` 區域，與 Vercel 同區最低延遲）
 2. 將 `.env` 中的 `DATABASE_URL` 改成 Neon 的**連線池 URL**（pooled connection）
 3. 將 `.env` 中的 `DIRECT_URL` 改成 Neon 的**直連 URL**（用於 Prisma migrate）
-4. 執行 `npx prisma db push` 建立 schema
-5. 執行 `npx prisma db seed` 匯入種子資料
+4. 執行 `npx prisma migrate deploy` 建立 schema
+5. 正式環境不要執行 seed；初始管理員帳號用 `prisma/init-production.ts` 建立（見 `prisma/WORKFLOW.md`）
 6. 如有正式資料，用 `pg_dump` / `pg_restore` 遷移
 
 ---

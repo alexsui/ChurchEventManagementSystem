@@ -21,7 +21,7 @@ After this change, admins can optionally design a custom registration form per e
 - [x] (2026-03-21) Milestone 6: Admin responses viewer (horizontally scrollable table)
 - [x] (2026-03-21) Milestone 7: Excel export update (custom field columns on 報名 sheet)
 - [x] (2026-03-21) Milestone 8: Tests (200 tests passing, 11 new)
-- [ ] Final validation and cleanup
+- [x] Final validation and cleanup
 
 ## Surprises & Discoveries
 

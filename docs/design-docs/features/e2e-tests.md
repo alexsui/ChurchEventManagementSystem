@@ -2,22 +2,27 @@
 
 ## Overview
 
-Full Playwright E2E test coverage for all 7 major user flows in the church event management system.
+Full Playwright E2E test coverage for the major user flows in the church event management system.
 
 ## Structure
 
 ```
 e2e/
-  playwright.config.ts           # Config: webServer, baseURL, globalSetup
-  global-setup.ts                # Re-seeds DB before test run
-  auth.setup.ts                  # Logs in as admin, saves storageState
-  1-auth.spec.ts                 # Auth flows
-  2-admin-events.spec.ts         # Event CRUD + status management
-  3-public-event.spec.ts         # Public event page + registration
-  4-admin-registrations.spec.ts  # Registration management
-  5-admin-attendance.spec.ts     # Attendance QR + manual check-in
-  6-admin-users.spec.ts          # User management + role editing
-  7-checkin-flow.spec.ts         # Full QR check-in flow
+  playwright.config.ts               # Config: webServer, baseURL, globalSetup
+  global-setup.ts                    # Re-seeds DB before test run
+  auth.setup.ts                      # Logs in as admin, saves storageState
+  1-auth.spec.ts                     # Auth flows
+  2-admin-events.spec.ts             # Event CRUD + status management
+  3-public-event.spec.ts             # Public event page + registration
+  4-admin-registrations.spec.ts      # Registration management
+  5-admin-attendance.spec.ts         # Attendance QR + manual check-in
+  6-admin-users.spec.ts              # User management + role editing
+  7-checkin-flow.spec.ts             # Full QR check-in flow
+  8-admin-assignments.spec.ts        # Assignment CRUD + bulk completion
+  9-admin-teams.spec.ts              # Team templates + default tasks/members
+  10-admin-budget.spec.ts            # Budget item CRUD + summary totals
+  11-admin-role-permissions.spec.ts  # Role permission matrix editing
+  12-admin-punch.spec.ts             # 打卡 activity, roster, punch, share link
 ```
 
 ## Setup
@@ -30,8 +35,8 @@ e2e/
 
 ### 1-auth.spec.ts
 
-- Register new account → redirected to admin/events
-- Login with existing credentials → admin dashboard
+- Register new account → shows 註冊成功 message
+- Login with existing credentials → redirected to /events
 - Login with wrong password → error message
 - Logout → redirected to login
 
@@ -40,7 +45,7 @@ e2e/
 - Events list shows seed data (2 events)
 - Create new single event → appears in list
 - Click event → detail page shows info, sessions, status buttons
-- Change event status (OPEN → IN_PROGRESS) → badge updates
+- Change event status (PLANNING → IN_PROGRESS) → badge updates
 - Edit event via dialog → changes saved
 
 ### 3-public-event.spec.ts
@@ -78,7 +83,7 @@ e2e/
 ## Auth Strategy
 
 - `auth.setup.ts` runs as a Playwright "setup" project — admin tests depend on it
-- Admin tests (2-6) use `storageState: 'e2e/.auth/admin.json'`
+- Admin tests (2-6, 8-12) use `storageState: 'e2e/.auth/admin.json'`
 - `1-auth.spec.ts` and `7-checkin-flow.spec.ts` manage auth inline
 - Test 7 logs in as a member user (ming@example.com) for the check-in flow
 

@@ -54,7 +54,15 @@ Added husky + lint-staged + Prettier. Pre-commit hook runs ESLint --fix and Pret
 - Some API routes rely on Prisma for validation rather than explicit Zod schemas
 - Input validation inconsistent across routes
 
+### `npm run lint` fails on existing files
+
+- 12 ESLint errors (mostly `@typescript-eslint/no-explicit-any`) in `src/components/shared/event-form.tsx`, `src/components/shared/qrcode-display.tsx`, `src/lib/authorization.test.ts`, and `src/services/role-permission.service.test.ts`, so a clean lint run is not a usable check yet; lint the files you change instead
+
 ## Low Priority
+
+### `middleware.ts` uses a deprecated file convention
+
+- Next.js 16 warns on every build: the `middleware` file convention is deprecated in favor of `proxy`. `src/middleware.ts` still works but should be renamed when convenient
 
 ### No error boundary components
 

@@ -82,11 +82,11 @@ Modified functions:
 
 ### New routes
 
-- `GET /api/teams/[id]` — returns template with full default members and tasks
-- `POST /api/teams/[id]/default-members` — add default member `{ userId, role? }`
-- `DELETE /api/teams/[id]/default-members/[userId]` — remove default member
-- `POST /api/teams/[id]/default-tasks` — add default task `{ title }`
-- `DELETE /api/teams/[id]/default-tasks/[taskId]` — remove default task
+- `GET /api/teams/[teamId]` — returns template with full default members and tasks
+- `POST /api/teams/[teamId]/default-members` — add default member `{ userId, role? }`
+- `DELETE /api/teams/[teamId]/default-members/[userId]` — remove default member
+- `POST /api/teams/[teamId]/default-tasks` — add default task `{ title }`
+- `DELETE /api/teams/[teamId]/default-tasks/[taskId]` — remove default task
 
 ## UI Changes
 
@@ -129,9 +129,9 @@ All within a single Prisma transaction.
 - `src/services/team.service.ts` — add default member/task functions, modify createEventTeam
 - `src/services/team.service.test.ts` — add tests for new functions
 - `src/app/api/teams/route.ts` — include \_count in GET
-- `src/app/api/teams/[id]/route.ts` — add GET for template detail
-- `src/app/api/teams/[id]/default-members/route.ts` — new POST
-- `src/app/api/teams/[id]/default-members/[userId]/route.ts` — new DELETE
-- `src/app/api/teams/[id]/default-tasks/route.ts` — new POST
-- `src/app/api/teams/[id]/default-tasks/[taskId]/route.ts` — new DELETE
+- `src/app/api/teams/[teamId]/route.ts` — add GET for template detail
+- `src/app/api/teams/[teamId]/default-members/route.ts` — new POST
+- `src/app/api/teams/[teamId]/default-members/[userId]/route.ts` — new DELETE
+- `src/app/api/teams/[teamId]/default-tasks/route.ts` — new POST
+- `src/app/api/teams/[teamId]/default-tasks/[taskId]/route.ts` — new DELETE
 - `src/app/admin/teams/page.tsx` — enhanced UI with expandable details

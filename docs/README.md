@@ -47,6 +47,6 @@ project root.
 
 **External knowledge.** Cost estimates, vendor research, API references.
 
-| File                                                                                | Description           |
-| ----------------------------------------------------------------------------------- | --------------------- |
-| [vercel-supabase-cost-estimation.md](references/vercel-supabase-cost-estimation.md) | Hosting cost analysis |
+| File                                                                        | Description           |
+| --------------------------------------------------------------------------- | --------------------- |
+| [vercel-neon-cost-estimation.md](references/vercel-neon-cost-estimation.md) | Hosting cost analysis |
