@@ -33,3 +33,9 @@ export function formatTaipeiClock(value: string | Date): string {
     minute: "2-digit",
   });
 }
+
+/** "2027-01-05" → "1/5" */
+export function formatMonthDay(value: string): string {
+  const [, month, day] = value.split("-");
+  return `${Number(month)}/${Number(day)}`;
+}

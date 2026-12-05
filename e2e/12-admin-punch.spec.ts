@@ -1,6 +1,6 @@
 import { test, expect, type Browser, type Page } from "@playwright/test";
 import * as XLSX from "xlsx";
-import { taipeiToday, formatDateOnlyWithWeekday } from "../src/lib/taipei-date";
+import { taipeiToday, formatDateOnlyWithWeekday, formatMonthDay } from "../src/lib/taipei-date";
 
 test.use({ storageState: "e2e/.auth/admin.json" });
 
@@ -16,6 +16,19 @@ async function anonymousPage(browser: Browser): Promise<Page> {
   return context.newPage();
 }
 
+/** The ✓ / ✗ / blank mark for a member under a date column on the public share page. */
+async function shareMark(page: Page, name: string, date: string) {
+  const headers = await page.getByRole("columnheader").allTextContents();
+  const column = headers.indexOf(formatMonthDay(date));
+  expect(column, `column for ${date}`).toBeGreaterThan(-1);
+  return page
+    .getByRole("row")
+    .filter({ hasText: name })
+    .getByRole("cell")
+    .nth(column)
+    .textContent();
+}
+
 async function fillLogin(page: Page, email: string) {
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("密碼").fill("password123");
@@ -26,6 +39,7 @@ test.describe("打卡 (punch) activity", () => {
   test.describe.configure({ mode: "serial" });
 
   let activityId: string;
+  let shareUrl: string;
 
   test("admin creates an activity → detail page shows QR code", async ({ page }) => {
     await page.goto("/admin/punch");
@@ -126,6 +140,105 @@ test.describe("打卡 (punch) activity", () => {
     expect(rows[1]).toEqual(["劉大華", "0972345678", today, "", 1, 1, "100%", "✓"]);
   });
 
+  test("admin generates a share link → anyone can view the stats without logging in", async ({
+    page,
+    browser,
+  }) => {
+    await page.goto(`/admin/punch/${activityId}`);
+    await page.getByRole("button", { name: "共用" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "產生連結" }).click();
+    const link = dialog.getByLabel("共用連結");
+    await expect(link).toHaveValue(/\/punch\/shared\/[A-Za-z0-9_-]{43}$/);
+    shareUrl = await link.inputValue();
+
+    const visitor = await anonymousPage(browser);
+    const response = await visitor.goto(shareUrl);
+    expect(response?.status()).toBe(200);
+    await expect(visitor.getByRole("heading", { name: TITLE })).toBeVisible();
+    await expect(visitor.getByRole("columnheader", { name: formatMonthDay(today) })).toBeVisible();
+    const row = visitor.getByRole("row").filter({ hasText: "劉大華" });
+    await expect(row).toContainText("1 / 1");
+    await expect(row).toContainText("100%");
+    await expect(row).toContainText("✓");
+
+    // Names and attendance only: the phone number is nowhere in the HTML (incl. RSC payload)
+    const html = await (await visitor.request.get(shareUrl)).text();
+    expect(html).not.toContain("0972345678");
+    await expect(visitor.locator('meta[name="robots"]')).toHaveAttribute(
+      "content",
+      "noindex, nofollow"
+    );
+    await expect(visitor).toHaveTitle(`${TITLE} 出席率`);
+    await expect(visitor.locator('meta[property="og:title"]')).toHaveAttribute(
+      "content",
+      `${TITLE} 出席率`
+    );
+    await visitor.context().close();
+  });
+
+  test("the share page has no write path", async ({ browser }) => {
+    const visitor = await anonymousPage(browser);
+    await visitor.goto(shareUrl);
+    await expect(visitor.getByRole("heading", { name: TITLE })).toBeVisible();
+    await expect(visitor.locator("main").locator("form, button, input, textarea")).toHaveCount(0);
+
+    for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
+      const res = await visitor.request.fetch(shareUrl, { method, data: {} });
+      expect(res.status(), method).toBe(405);
+    }
+    // Generating a link needs an admin session
+    const api = await visitor.request.post(`/api/punch-activities/${activityId}/share`);
+    expect(api.status()).toBe(401);
+
+    // Same link, same data
+    await visitor.goto(shareUrl);
+    await expect(visitor.getByRole("row").filter({ hasText: "劉大華" })).toContainText("1 / 1");
+    await visitor.context().close();
+  });
+
+  test("a user with only attendance:read cannot create or regenerate the link", async ({
+    browser,
+  }) => {
+    // 傳道人 (PASTOR) is seeded with attendance: ["read"], so this proves the write gate
+    const reader = await anonymousPage(browser);
+    await reader.goto("/login");
+    await fillLogin(reader, "pastor@church.org");
+    await reader.waitForURL((url) => !url.pathname.startsWith("/login"));
+    const api = `/api/punch-activities/${activityId}/share`;
+    expect((await reader.request.post(api)).status()).toBe(403);
+    expect((await reader.request.post(api, { data: { regenerate: true } })).status()).toBe(403);
+
+    // The link that was already shared keeps working
+    expect((await reader.request.get(shareUrl)).status()).toBe(200);
+    await reader.context().close();
+  });
+
+  test("admin regenerates the link → the old link is 404, the new one works", async ({
+    page,
+    browser,
+  }) => {
+    await page.goto(`/admin/punch/${activityId}`);
+    await page.getByRole("button", { name: "共用" }).click();
+    const dialog = page.getByRole("dialog");
+    const link = dialog.getByLabel("共用連結");
+    await expect(link).toHaveValue(shareUrl);
+
+    await dialog.getByRole("button", { name: "重新產生" }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "重新產生" }).click();
+    await expect(page.getByText("已重新產生")).toBeVisible({ timeout: 5000 });
+    await expect(link).not.toHaveValue(shareUrl);
+    const newUrl = await link.inputValue();
+    expect(newUrl).toMatch(/\/punch\/shared\/[A-Za-z0-9_-]{43}$/);
+
+    const visitor = await anonymousPage(browser);
+    expect((await visitor.goto(shareUrl))?.status()).toBe(404);
+    expect((await visitor.goto(newUrl))?.status()).toBe(200);
+    await expect(visitor.getByRole("heading", { name: TITLE })).toBeVisible();
+    await visitor.context().close();
+    shareUrl = newUrl;
+  });
+
   test("admin makes up a punch for yesterday → new rehearsal date, marked as made up", async ({
     page,
   }) => {
@@ -157,6 +270,22 @@ test.describe("打卡 (punch) activity", () => {
     await expect(page.getByRole("heading", { name: "團練日期 2" })).toBeVisible();
   });
 
+  test("the share page is live: the made-up punch shows up in its own column", async ({
+    browser,
+  }) => {
+    const visitor = await anonymousPage(browser);
+    await visitor.goto(shareUrl);
+    await expect(visitor.getByRole("row").filter({ hasText: "劉大華" })).toContainText("2 / 2");
+    expect(await shareMark(visitor, "劉大華", today)).toBe("✓");
+    expect(await shareMark(visitor, "劉大華", shift(-1))).toBe("✓");
+    // Newest rehearsal first
+    const headers = await visitor.getByRole("columnheader").allTextContents();
+    expect(headers.indexOf(formatMonthDay(today))).toBeLessThan(
+      headers.indexOf(formatMonthDay(shift(-1)))
+    );
+    await visitor.context().close();
+  });
+
   test("admin deletes the made-up punch → that date is no longer a rehearsal", async ({ page }) => {
     const yesterday = shift(-1);
     await page.goto(`/admin/punch/${activityId}`);
@@ -185,5 +314,12 @@ test.describe("打卡 (punch) activity", () => {
     const row = page.getByRole("row").filter({ hasText: "劉大華" });
     await expect(row).toContainText("0 / 0");
     await expect(page.getByRole("heading", { name: "團練日期 0" })).toBeVisible();
+  });
+
+  test("the share page reflects deletions → 0 / 0", async ({ browser }) => {
+    const visitor = await anonymousPage(browser);
+    await visitor.goto(shareUrl);
+    await expect(visitor.getByRole("row").filter({ hasText: "劉大華" })).toContainText("0 / 0");
+    await visitor.context().close();
   });
 });

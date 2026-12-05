@@ -4,7 +4,19 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowLeft, CalendarCheck, Download, Pencil, Plus, Trash2, UserPlus } from "lucide-react";
+import {
+  ArrowLeft,
+  CalendarCheck,
+  Copy,
+  Download,
+  Link2,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Share2,
+  Trash2,
+  UserPlus,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -36,7 +48,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { QRCodeDisplay } from "@/components/shared/qrcode-display";
 import { useAdminPermissions } from "@/contexts/admin-permissions";
-import { punchErrorMessages, punchNavLabel } from "@/lib/constants";
+import { punchErrorMessages, punchNavLabel, punchShareLabels } from "@/lib/constants";
 import { formatPercent } from "@/lib/formatters";
 import { exportPunchStatsToExcel } from "@/lib/excel-export";
 import {
@@ -73,6 +85,8 @@ interface ActivityDetail {
   title: string;
   startDate: string;
   endDate: string;
+  /** Public read-only stats link token; null = not shared yet */
+  shareToken: string | null;
   dates: { date: string; count: number }[];
   members: MemberStats[];
 }
@@ -120,6 +134,8 @@ export default function PunchActivityDetailPage() {
   const [detail, setDetail] = useState<ActivityDetail | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [punchUrl, setPunchUrl] = useState("");
+  const [origin, setOrigin] = useState("");
+  const [shareOpen, setShareOpen] = useState(false);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
 
   // Edit activity dialog
@@ -160,6 +176,7 @@ export default function PunchActivityDetailPage() {
   useEffect(() => {
     fetchDetail();
     setPunchUrl(`${window.location.origin}/punch/${activityId}`);
+    setOrigin(window.location.origin);
   }, [fetchDetail, activityId]);
 
   function openEditActivity() {
@@ -315,6 +332,40 @@ export default function PunchActivityDetailPage() {
     });
   }
 
+  function openShare() {
+    // Refresh first so a stale page shows a link another admin already created
+    fetchDetail();
+    setShareOpen(true);
+  }
+
+  async function generateShareLink() {
+    // Creates a link only if there is none; never replaces an existing one
+    if (await send(`${apiBase}/share`, "POST")) fetchDetail();
+  }
+
+  function confirmRegenerateShareLink() {
+    setConfirm({
+      title: punchShareLabels.regenerateConfirmTitle,
+      description: punchShareLabels.regenerateConfirmDescription,
+      confirmLabel: punchShareLabels.regenerate,
+      onConfirm: async () => {
+        if (await send(`${apiBase}/share`, "POST", { regenerate: true })) {
+          toast.success(punchShareLabels.regenerated);
+          fetchDetail();
+        }
+      },
+    });
+  }
+
+  async function copyShareLink(url: string) {
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success(punchShareLabels.copied);
+    } catch {
+      toast.error(punchShareLabels.copyFailed);
+    }
+  }
+
   function handleExport() {
     if (!detail) return;
     exportPunchStatsToExcel({
@@ -342,6 +393,7 @@ export default function PunchActivityDetailPage() {
   const memberIds = new Set(detail.members.map((m) => m.userId));
   const searchResults = results.filter((u) => !memberIds.has(u.id));
   const recordsMember = detail.members.find((m) => m.memberId === recordsMemberId) ?? null;
+  const shareUrl = detail.shareToken && origin ? `${origin}/punch/shared/${detail.shareToken}` : "";
   const makeUpBounds = recordsMember ? makeUpRange(recordsMember) : null;
   const makeUpIsNewDate = !!makeUpDate && !detail.dates.some((d) => d.date === makeUpDate);
 
@@ -396,6 +448,12 @@ export default function PunchActivityDetailPage() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-semibold">成員</h2>
           <div className="flex gap-2">
+            {(canWrite || detail.shareToken) && (
+              <Button variant="outline" onClick={openShare}>
+                <Share2 className="size-4" />
+                {punchShareLabels.share}
+              </Button>
+            )}
             <Button variant="outline" onClick={handleExport}>
               <Download className="size-4" />
               匯出 Excel
@@ -730,6 +788,44 @@ export default function PunchActivityDetailPage() {
               </ul>
             )}
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Public read-only share link */}
+      <Dialog open={shareOpen} onOpenChange={setShareOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{punchShareLabels.dialogTitle}</DialogTitle>
+          </DialogHeader>
+          {shareUrl ? (
+            <div className="flex gap-2">
+              <Input
+                readOnly
+                value={shareUrl}
+                aria-label={punchShareLabels.link}
+                onFocus={(e) => e.currentTarget.select()}
+              />
+              <Button variant="outline" onClick={() => copyShareLink(shareUrl)}>
+                <Copy className="size-4" />
+                {punchShareLabels.copy}
+              </Button>
+            </div>
+          ) : (
+            canWrite && (
+              <Button onClick={generateShareLink} className="w-fit">
+                <Link2 className="size-4" />
+                {punchShareLabels.generate}
+              </Button>
+            )
+          )}
+          {shareUrl && canWrite && (
+            <DialogFooter>
+              <Button variant="outline" onClick={confirmRegenerateShareLink}>
+                <RefreshCw className="size-4" />
+                {punchShareLabels.regenerate}
+              </Button>
+            </DialogFooter>
+          )}
         </DialogContent>
       </Dialog>
 

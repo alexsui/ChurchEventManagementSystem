@@ -348,12 +348,15 @@ model EventFormResponse {
 // A self check-in activity over a date range (e.g. worship team rehearsals).
 // A "rehearsal" is any date on which at least one member punched.
 model PunchActivity {
-  id        String   @id @default(cuid())
-  title     String
-  startDate DateTime @db.Date
-  endDate   DateTime @db.Date
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id         String   @id @default(cuid())
+  title      String
+  startDate  DateTime @db.Date
+  endDate    DateTime @db.Date
+  // Secret for the public read-only stats link (/punch/shared/<token>); null = not shared.
+  // Regenerating replaces it, so the old link stops working immediately.
+  shareToken String?  @unique
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
   members PunchMember[]
 }

@@ -6,6 +6,7 @@ const mockPrisma = vi.hoisted(() => ({
     findMany: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
+    updateMany: vi.fn(),
     delete: vi.fn(),
   },
   punchMember: {
@@ -57,6 +58,9 @@ import {
   deletePunchDate,
   makeUpPunch,
   deletePunchRecord,
+  createPunchShareToken,
+  regeneratePunchShareToken,
+  getPunchSharedStats,
   PunchServiceError,
 } from "./punch.service";
 
@@ -267,6 +271,7 @@ describe("punch.service", () => {
     it("derives rehearsal dates from records and computes per-member stats", async () => {
       mockPrisma.punchActivity.findUnique.mockResolvedValue({
         ...activity,
+        shareToken: "admin-sees-token",
         members: [
           {
             id: "m1",
@@ -290,6 +295,7 @@ describe("punch.service", () => {
       const detail = await getPunchActivityDetail("act-1");
 
       expect(detail.startDate).toBe("2027-01-01");
+      expect(detail.shareToken).toBe("admin-sees-token");
       expect(detail.dates).toEqual([
         { date: "2027-01-05", count: 1 },
         { date: "2027-01-12", count: 2 },
@@ -338,6 +344,22 @@ describe("punch.service", () => {
   });
 
   describe("getTodayStatus", () => {
+    it("never exposes the share token on the public punch page", async () => {
+      const shared = { ...activity, shareToken: "s".repeat(43) };
+      mockPrisma.punchActivity.findUnique.mockResolvedValue(shared);
+      mockPrisma.punchMember.findUnique.mockResolvedValue({
+        id: "m1",
+        joinedOn: d("2027-01-01"),
+        leftOn: null,
+      });
+      mockPrisma.punchRecord.findUnique.mockResolvedValue(null);
+
+      for (const userId of [undefined, "u1"]) {
+        const result = await getTodayStatus("act-1", userId, NOW);
+        expect(JSON.stringify(result)).not.toContain("s".repeat(43));
+      }
+    });
+
     it("returns NOT_LOGGED_IN without a user", async () => {
       mockPrisma.punchActivity.findUnique.mockResolvedValue(activity);
       const result = await getTodayStatus("act-1", undefined, NOW);
@@ -548,6 +570,156 @@ describe("punch.service", () => {
       mockPrisma.punchMember.findFirst.mockResolvedValue({ id: "m1" });
       mockPrisma.punchRecord.deleteMany.mockResolvedValue({ count: 0 });
       await expectCode(deletePunchRecord("act-1", "m1", "r9"), "RECORD_NOT_FOUND");
+    });
+  });
+
+  describe("createPunchShareToken", () => {
+    it("throws NOT_FOUND when the activity does not exist", async () => {
+      mockPrisma.punchActivity.findUnique.mockResolvedValue(null);
+      await expectCode(createPunchShareToken("missing"), "NOT_FOUND");
+      expect(mockPrisma.punchActivity.updateMany).not.toHaveBeenCalled();
+    });
+
+    it("creates a token only when there is none, and returns the stored one", async () => {
+      mockPrisma.punchActivity.findUnique
+        .mockResolvedValueOnce(activity)
+        .mockResolvedValueOnce({ shareToken: "stored-token" });
+      mockPrisma.punchActivity.updateMany.mockResolvedValue({ count: 1 });
+
+      const result = await createPunchShareToken("act-1");
+
+      const call = mockPrisma.punchActivity.updateMany.mock.calls[0][0];
+      expect(call.where).toEqual({ id: "act-1", shareToken: null });
+      expect(call.data.shareToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      expect(result).toEqual({ shareToken: "stored-token" });
+    });
+
+    it("keeps an existing link instead of replacing it", async () => {
+      mockPrisma.punchActivity.findUnique
+        .mockResolvedValueOnce({ ...activity, shareToken: "existing-token" })
+        .mockResolvedValueOnce({ shareToken: "existing-token" });
+      mockPrisma.punchActivity.updateMany.mockResolvedValue({ count: 0 });
+
+      expect(await createPunchShareToken("act-1")).toEqual({ shareToken: "existing-token" });
+      expect(mockPrisma.punchActivity.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("regeneratePunchShareToken", () => {
+    it("throws NOT_FOUND when the activity does not exist", async () => {
+      mockPrisma.punchActivity.findUnique.mockResolvedValue(null);
+      await expectCode(regeneratePunchShareToken("missing"), "NOT_FOUND");
+      expect(mockPrisma.punchActivity.update).not.toHaveBeenCalled();
+    });
+
+    it("stores a new random 256-bit base64url token each time", async () => {
+      mockPrisma.punchActivity.findUnique.mockResolvedValue(activity);
+      mockPrisma.punchActivity.update.mockResolvedValue({});
+
+      const first = await regeneratePunchShareToken("act-1");
+      const second = await regeneratePunchShareToken("act-1");
+
+      expect(first.shareToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      expect(second.shareToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      expect(second.shareToken).not.toBe(first.shareToken);
+      expect(mockPrisma.punchActivity.update).toHaveBeenLastCalledWith({
+        where: { id: "act-1" },
+        data: { shareToken: second.shareToken },
+      });
+    });
+  });
+
+  describe("getPunchSharedStats", () => {
+    const TOKEN = "A".repeat(42) + "_";
+
+    function expectNoWrites() {
+      for (const model of Object.values(mockPrisma)) {
+        for (const [name, fn] of Object.entries(model)) {
+          if (!name.startsWith("find")) expect(fn).not.toHaveBeenCalled();
+        }
+      }
+    }
+
+    it("returns null for a malformed token without querying the database", async () => {
+      for (const token of ["", "short", "A".repeat(44), "A".repeat(42) + "!"]) {
+        expect(await getPunchSharedStats(token)).toBeNull();
+      }
+      expect(mockPrisma.punchActivity.findUnique).not.toHaveBeenCalled();
+    });
+
+    it("returns null for an unknown (e.g. regenerated) token", async () => {
+      mockPrisma.punchActivity.findUnique.mockResolvedValue(null);
+      expect(await getPunchSharedStats(TOKEN)).toBeNull();
+      expect(mockPrisma.punchActivity.findUnique).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { shareToken: TOKEN } })
+      );
+    });
+
+    it("never selects personal data or ids from the database", async () => {
+      mockPrisma.punchActivity.findUnique.mockResolvedValue(null);
+      await getPunchSharedStats(TOKEN);
+      const { select } = mockPrisma.punchActivity.findUnique.mock.calls[0][0];
+      const selected = JSON.stringify(select);
+      for (const field of ["phone", "email", "userId", "punchedBy", "shareToken", '"id"']) {
+        expect(selected).not.toContain(field);
+      }
+    });
+
+    it("returns names and attendance only, read-only", async () => {
+      const punchedAt = new Date("2027-01-05T11:00:00.000Z");
+      // Extra fields (phone, ids) are included to prove the output is a whitelist
+      mockPrisma.punchActivity.findUnique.mockResolvedValueOnce({
+        ...activity,
+        shareToken: TOKEN,
+        members: [
+          {
+            id: "m1",
+            userId: "u1",
+            joinedOn: d("2027-01-01"),
+            leftOn: null,
+            user: { name: "劉大華", phone: "0972345678" },
+            records: [{ id: "r1", date: d("2027-01-05"), punchedAt, punchedBy: { name: "Grace" } }],
+          },
+          {
+            id: "m2",
+            userId: "u2",
+            joinedOn: d("2027-01-10"),
+            leftOn: null,
+            user: { name: "趙雅婷", phone: "0911222333" },
+            records: [{ id: "r2", date: d("2027-01-12"), punchedAt, punchedBy: null }],
+          },
+        ],
+      });
+
+      const stats = await getPunchSharedStats(TOKEN);
+
+      expect(stats).toEqual({
+        title: "2027 敬拜團團練",
+        startDate: "2027-01-01",
+        endDate: "2027-12-31",
+        dates: ["2027-01-05", "2027-01-12"],
+        members: [
+          {
+            name: "劉大華",
+            attended: 1,
+            eligible: 2,
+            rate: 0.5,
+            attendance: ["present", "absent"],
+          },
+          {
+            name: "趙雅婷",
+            attended: 1,
+            eligible: 1,
+            rate: 1,
+            attendance: [null, "present"],
+          },
+        ],
+      });
+      const json = JSON.stringify(stats);
+      for (const secret of ["0972345678", "0911222333", "u1", "m1", "r1", "Grace", TOKEN]) {
+        expect(json).not.toContain(secret);
+      }
+      expectNoWrites();
     });
   });
 });

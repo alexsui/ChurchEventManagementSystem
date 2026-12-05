@@ -105,6 +105,26 @@ export const punchStatusMessages: Record<string, string> = {
   NOT_FOUND: "找不到此打卡活動",
 };
 
+// Public read-only stats link: admin 共用 dialog and the /punch/shared/[token] page
+export const punchShareLabels = {
+  share: "共用",
+  dialogTitle: "共用出席率",
+  link: "共用連結",
+  copy: "複製",
+  copied: "已複製",
+  copyFailed: "無法複製，請手動複製連結",
+  generate: "產生連結",
+  regenerate: "重新產生",
+  regenerateConfirmTitle: "重新產生共用連結？",
+  regenerateConfirmDescription: "舊連結會立即失效。",
+  regenerated: "已重新產生",
+  pageTitleSuffix: "出席率",
+  name: "姓名",
+  attendedOfEligible: "出席 / 應出席",
+  rate: "出席率",
+  noMembers: "尚無成員",
+};
+
 // Admin error messages, keyed by API error code
 export const punchErrorMessages: Record<string, string> = {
   INVALID_INPUT: "資料有誤，請檢查名稱與日期",
