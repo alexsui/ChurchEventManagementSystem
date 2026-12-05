@@ -831,7 +831,7 @@ export default function PunchActivityDetailPage() {
                       className="flex items-center justify-between gap-2 px-3 py-1.5 text-sm"
                     >
                       <span>{formatDateOnlyWithWeekday(date)}</span>
-                      <span className="flex items-center gap-1 text-muted-foreground">
+                      <span className="flex items-center gap-2 text-muted-foreground">
                         {/* A punch wins over 無需出席 */}
                         {record ? (
                           <>
@@ -855,7 +855,7 @@ export default function PunchActivityDetailPage() {
                             {`${punchExemptLabels.exempt} · ${exemption.createdBy?.name ?? "—"}`}
                             {canWrite && (
                               <Button
-                                variant="ghost"
+                                variant="outline"
                                 size="sm"
                                 onClick={() => handleRestore(recordsMember.memberId, exemption)}
                                 aria-label={`${punchExemptLabels.restore} ${date}`}
@@ -869,7 +869,7 @@ export default function PunchActivityDetailPage() {
                             {punchExemptLabels.absent}
                             {canWrite && (
                               <Button
-                                variant="ghost"
+                                variant="outline"
                                 size="sm"
                                 onClick={() => handleExempt(recordsMember.memberId, date)}
                                 aria-label={`${punchExemptLabels.exempt} ${date}`}
