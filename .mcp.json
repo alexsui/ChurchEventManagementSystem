@@ -6,7 +6,7 @@
     },
     "vercel": {
       "type": "http",
-      "url": "https://mcp.vercel.com/samuels-projects-af36681c/church-event-management-system"
+      "url": "https://mcp.vercel.com"
     }
   }
 }

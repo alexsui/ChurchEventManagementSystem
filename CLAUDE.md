@@ -57,7 +57,7 @@ When writing complex features or significant refactors, use an ExecPlan (as desc
 
 ## MCP Servers
 
-- **Vercel**: Scoped to `samuels-projects-af36681c/church-event-management-system`. Read operations (list deployments, get logs, get project info) are safe. **Mutating actions (deploy, environment variable changes) require explicit human confirmation before execution.**
+- **Vercel**: `https://mcp.vercel.com`. Vercel retired project-scoped MCP URLs (`https://mcp.vercel.com/<team>/<project>`); they return HTTP 410. Pass team `samuels-projects-af36681c` and project `church-event-management-system` explicitly in tool calls. Read operations (list deployments, get logs, get project info) are safe. **Mutating actions (deploy, environment variable changes) require explicit human confirmation before execution.**
 - **Neon**: Database operations. Use for branch management and SQL queries. Do not drop production branches without confirmation.
 
 ## Agent Workflow
