@@ -1,3 +1,4 @@
+import { randomBytes } from "crypto";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@/generated/prisma/client";
 import { taipeiToday } from "@/lib/taipei-date";
@@ -226,8 +227,106 @@ export async function getPunchActivityDetail(activityId: string) {
 
   return {
     ...serializeActivity(activity),
+    // Admin-only: never add shareToken to serializeActivity, which also feeds the public punch page
+    shareToken: activity.shareToken,
     dates: dates.map((date) => ({ date, count: countByDate.get(date)! })),
     members,
+  };
+}
+
+// ==================== Public share link ====================
+
+const SHARE_TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
+
+/** 256-bit random token, base64url (43 characters). */
+function newShareToken() {
+  return randomBytes(32).toString("base64url");
+}
+
+/**
+ * Return the activity's share token, creating one only when it has none. Never replaces an
+ * existing link, so an admin with a stale page cannot silently break a link already shared.
+ */
+export async function createPunchShareToken(activityId: string) {
+  await requireActivity(activityId);
+  await prisma.punchActivity.updateMany({
+    where: { id: activityId, shareToken: null },
+    data: { shareToken: newShareToken() },
+  });
+  const activity = await prisma.punchActivity.findUnique({
+    where: { id: activityId },
+    select: { shareToken: true },
+  });
+  if (!activity?.shareToken) {
+    throw new PunchServiceError("Punch activity not found", "NOT_FOUND");
+  }
+  return { shareToken: activity.shareToken };
+}
+
+/** Replace the share token. The previous link stops working at once. */
+export async function regeneratePunchShareToken(activityId: string) {
+  await requireActivity(activityId);
+  const shareToken = newShareToken();
+  await prisma.punchActivity.update({ where: { id: activityId }, data: { shareToken } });
+  return { shareToken };
+}
+
+/** Per rehearsal date: punched, missed, or null when the member was not on the roster that day. */
+export type SharedAttendance = "present" | "absent" | null;
+
+/**
+ * Read-only stats for the public share page, or null for an unknown or malformed token.
+ * Selects only what the page shows: no phone numbers, ids, or who made up a punch.
+ */
+export async function getPunchSharedStats(token: string) {
+  if (!SHARE_TOKEN_RE.test(token)) return null;
+  const activity = await prisma.punchActivity.findUnique({
+    where: { shareToken: token },
+    select: {
+      title: true,
+      startDate: true,
+      endDate: true,
+      members: {
+        orderBy: { createdAt: "asc" },
+        select: {
+          joinedOn: true,
+          leftOn: true,
+          user: { select: { name: true } },
+          records: { select: { date: true } },
+        },
+      },
+    },
+  });
+  if (!activity) return null;
+
+  const members = activity.members.map((m) => ({
+    name: m.user.name,
+    joinedOn: formatDateOnly(m.joinedOn),
+    leftOn: m.leftOn ? formatDateOnly(m.leftOn) : null,
+    punchedDates: m.records.map((r) => formatDateOnly(r.date)),
+  }));
+  // Same rule as the admin page: any date with at least one punch is a rehearsal
+  const dates = [...new Set(members.flatMap((m) => m.punchedDates))].sort();
+
+  return {
+    title: activity.title,
+    startDate: formatDateOnly(activity.startDate),
+    endDate: formatDateOnly(activity.endDate),
+    dates,
+    members: members.map((m) => {
+      const stats = computePunchStats(dates, m);
+      const attended = new Set(stats.attendedDates);
+      return {
+        name: m.name,
+        attended: stats.attended,
+        eligible: stats.eligible,
+        rate: stats.rate,
+        attendance: dates.map((date): SharedAttendance => {
+          if (!isActiveOn(date, m.joinedOn, m.leftOn)) return null;
+          return attended.has(date) ? "present" : "absent";
+        }),
+      };
+    }),
   };
 }
 

@@ -17,6 +17,7 @@ feature — what approach was chosen and why.
 | Overview Subtabs       | [overview-subtabs.md](features/overview-subtabs.md)             | Admin dashboard subtab navigation                         |
 | Migration Guardrails   | [migration-guardrails.md](features/migration-guardrails.md)     | Build-time migration safety with SQL review + Neon backup |
 | Pagination             | [pagination.md](features/pagination.md)                         | Offset-based pagination for users and events list APIs    |
+| Punch Share Link       | [punch-share-link.md](features/punch-share-link.md)             | Public read-only attendance link behind a random token    |
 
 ## Architecture Decision Records
 

@@ -7,6 +7,12 @@ const { auth } = NextAuth(authConfig);
 export default auth((req) => {
   const { pathname } = req.nextUrl;
 
+  // Public punch stats share pages are read-only: only GET/HEAD reach the page
+  if (pathname.startsWith("/punch/shared/")) {
+    if (req.method === "GET" || req.method === "HEAD") return NextResponse.next();
+    return new NextResponse(null, { status: 405, headers: { Allow: "GET, HEAD" } });
+  }
+
   // Redirect incomplete profiles to /complete-profile
   if (
     req.auth?.user &&
@@ -39,5 +45,11 @@ export default auth((req) => {
 });
 
 export const config = {
-  matcher: ["/admin/:path*", "/events/:path*", "/my/:path*", "/complete-profile"],
+  matcher: [
+    "/admin/:path*",
+    "/events/:path*",
+    "/my/:path*",
+    "/complete-profile",
+    "/punch/shared/:path*",
+  ],
 };

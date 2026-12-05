@@ -137,7 +137,10 @@ inside their roster window. Admin pages live at `/admin/punch` and reuse the
 `attendance` permission module. Members can punch based on roster membership
 alone, with no role permission needed. Admins with `attendance:write` can make
 up a punch for a member on a past date (`PunchRecord.punchedById` records who)
-and delete single records. Stats export to Excel.
+and delete single records. Stats export to Excel. They can also generate a
+public read-only stats link (`/punch/shared/[token]`, token in
+`PunchActivity.shareToken`); regenerating replaces the token, and the page shows
+names and attendance only, with no login.
 
 ### Assignments
 
@@ -217,7 +220,9 @@ EventTeamMember).
 
 - Redirects incomplete profiles to `/complete-profile`
 - Blocks inactive users from `/admin/*`
-- Protected routes: `/admin/:path*`, `/events/:path*`, `/my/:path*`, `/complete-profile`
+- Answers anything other than GET/HEAD on `/punch/shared/*` (public share pages) with 405
+- Matched routes: `/admin/:path*`, `/events/:path*`, `/my/:path*`, `/complete-profile`,
+  `/punch/shared/:path*`
 
 ## Testing Strategy
 
