@@ -139,6 +139,16 @@ async function send(url: string, method: string, body?: unknown) {
   }
 }
 
+/** A records-dialog status plus the admin who set it, in smaller type so it wraps cleanly on a phone. */
+function StatusWithActor({ status, actor }: { status: string; actor: string | null | undefined }) {
+  return (
+    <span className="flex flex-wrap items-baseline gap-x-1.5 text-muted-foreground">
+      <span>{status}</span>
+      <span className="text-xs">{actor ?? "—"}</span>
+    </span>
+  );
+}
+
 export default function PunchActivityDetailPage() {
   const { activityId } = useParams<{ activityId: string }>();
   const router = useRouter();
@@ -790,22 +800,25 @@ export default function PunchActivityDetailPage() {
           {canWrite && recordsMember && makeUpBounds && (
             <form onSubmit={handleMakeUp} className="space-y-2">
               <Label htmlFor="makeup-date">日期</Label>
-              <div className="flex gap-2">
+              {/* On a phone the date takes its own line, so the dialog does not overflow */}
+              <div className="flex flex-wrap gap-2">
                 <Input
                   id="makeup-date"
                   type="date"
+                  className="basis-full sm:basis-0 sm:flex-1"
                   value={makeUpDate}
                   min={makeUpBounds.min}
                   max={makeUpBounds.max}
                   onChange={(e) => setMakeUpDate(e.target.value)}
                   required
                 />
-                <Button type="submit" disabled={makeUpIsFuture}>
+                <Button type="submit" className="flex-1 sm:flex-none" disabled={makeUpIsFuture}>
                   補打卡
                 </Button>
                 <Button
                   type="button"
                   variant="outline"
+                  className="flex-1 sm:flex-none"
                   disabled={!makeUpDate}
                   onClick={() => handleExempt(recordsMember.memberId, makeUpDate)}
                 >
@@ -828,58 +841,64 @@ export default function PunchActivityDetailPage() {
                   return (
                     <li
                       key={date}
-                      className="flex items-center justify-between gap-2 px-3 py-1.5 text-sm"
+                      className="grid grid-cols-[auto_1fr_auto] items-center gap-x-3 px-3 py-1.5 text-sm"
                     >
-                      <span>{formatDateOnlyWithWeekday(date)}</span>
-                      <span className="flex items-center gap-2 text-muted-foreground">
-                        {/* A punch wins over 無需出席 */}
-                        {record ? (
-                          <>
-                            {record.punchedBy
-                              ? `補打卡 · ${record.punchedBy.name ?? "—"}`
-                              : formatTaipeiClock(record.punchedAt)}
-                            {canWrite && (
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                className="text-destructive hover:text-destructive"
-                                onClick={() => confirmDeleteRecord(recordsMember.memberId, record)}
-                                aria-label={`刪除 ${record.date} 的打卡`}
-                              >
-                                <Trash2 className="size-4" />
-                              </Button>
-                            )}
-                          </>
-                        ) : exemption ? (
-                          <>
-                            {`${punchExemptLabels.exempt} · ${exemption.createdBy?.name ?? "—"}`}
-                            {canWrite && (
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => handleRestore(recordsMember.memberId, exemption)}
-                                aria-label={`${punchExemptLabels.restore} ${date}`}
-                              >
-                                {punchExemptLabels.restore}
-                              </Button>
-                            )}
-                          </>
-                        ) : (
-                          <>
-                            {punchExemptLabels.absent}
-                            {canWrite && (
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => handleExempt(recordsMember.memberId, date)}
-                                aria-label={`${punchExemptLabels.exempt} ${date}`}
-                              >
-                                {punchExemptLabels.exempt}
-                              </Button>
-                            )}
-                          </>
-                        )}
-                      </span>
+                      <span className="tabular-nums">{formatDateOnlyWithWeekday(date)}</span>
+                      {/* A punch wins over 無需出席 */}
+                      {record ? (
+                        <>
+                          {record.punchedBy ? (
+                            <StatusWithActor status="補打卡" actor={record.punchedBy.name} />
+                          ) : (
+                            <span className="text-muted-foreground">
+                              {formatTaipeiClock(record.punchedAt)}
+                            </span>
+                          )}
+                          {canWrite && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="text-destructive hover:text-destructive"
+                              onClick={() => confirmDeleteRecord(recordsMember.memberId, record)}
+                              aria-label={`刪除 ${record.date} 的打卡`}
+                            >
+                              <Trash2 className="size-4" />
+                            </Button>
+                          )}
+                        </>
+                      ) : exemption ? (
+                        <>
+                          <StatusWithActor
+                            status={punchExemptLabels.exempt}
+                            actor={exemption.createdBy?.name}
+                          />
+                          {canWrite && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => handleRestore(recordsMember.memberId, exemption)}
+                              aria-label={`${punchExemptLabels.restore} ${date}`}
+                            >
+                              {punchExemptLabels.restore}
+                            </Button>
+                          )}
+                        </>
+                      ) : (
+                        <>
+                          {/* The only state that needs a decision, so it is not muted */}
+                          <span>{punchExemptLabels.absent}</span>
+                          {canWrite && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => handleExempt(recordsMember.memberId, date)}
+                              aria-label={`${punchExemptLabels.exempt} ${date}`}
+                            >
+                              {punchExemptLabels.exempt}
+                            </Button>
+                          )}
+                        </>
+                      )}
                     </li>
                   );
                 })}

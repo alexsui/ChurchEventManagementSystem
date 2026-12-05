@@ -263,7 +263,7 @@ test.describe("打卡 (punch) activity", () => {
     await expect(page.getByText("已補打卡")).toBeVisible({ timeout: 5000 });
     await expect(
       dialog.getByRole("listitem").filter({ hasText: formatDateOnlyWithWeekday(yesterday) })
-    ).toContainText("補打卡 · ");
+    ).toContainText("補打卡");
 
     await page.keyboard.press("Escape");
     await expect(page.getByRole("row").filter({ hasText: "劉大華" })).toContainText("2 / 2");
@@ -331,7 +331,7 @@ test.describe("打卡 (punch) activity", () => {
     await dialog.getByRole("button", { name: "補打卡" }).click();
     await expect(
       dialog.getByRole("listitem").filter({ hasText: formatDateOnlyWithWeekday(date) })
-    ).toContainText("補打卡 · ");
+    ).toContainText("補打卡");
     return dialog;
   }
 
@@ -363,7 +363,7 @@ test.describe("打卡 (punch) activity", () => {
     await expect(missed).toContainText("缺席");
     await missed.getByRole("button", { name: `無需出席 ${shift(-1)}` }).click();
     await expect(page.getByText("已標記無需出席")).toBeVisible({ timeout: 5000 });
-    await expect(missed).toContainText("無需出席 · ");
+    await expect(missed.getByRole("button", { name: `還原 ${shift(-1)}` })).toBeVisible();
 
     await page.keyboard.press("Escape");
     await expect(dahua).toContainText("1 / 1");
@@ -409,8 +409,11 @@ test.describe("打卡 (punch) activity", () => {
     await expect(dialog.getByRole("button", { name: "補打卡" })).toBeDisabled();
     await dialog.getByRole("button", { name: "無需出席", exact: true }).click();
     await expect(
-      dialog.getByRole("listitem").filter({ hasText: formatDateOnlyWithWeekday(shift(3)) })
-    ).toContainText("無需出席 · ");
+      dialog
+        .getByRole("listitem")
+        .filter({ hasText: formatDateOnlyWithWeekday(shift(3)) })
+        .getByRole("button", { name: `還原 ${shift(3)}` })
+    ).toBeVisible();
 
     const excused = dialog
       .getByRole("listitem")
