@@ -27,7 +27,14 @@ After this change, an admin with `attendance:write` opens the activity at `/admi
     - After regenerate: old token 404, new token 200. The public punch API does not contain the token.
 - [x] (2026-12-05) Commit 9af03a1. Applied migration `20261205025224_punch_share_token` to Neon dev (`migrate status`: up to date). Fast-forwarded `dev` c52765b..9af03a1. The Vercel preview deployment for 9af03a1 succeeded.
 - [ ] Verify on dev (curl and e2e). Blocked: the dev alias redirects every path to `vercel.com/sso-api` (Vercel Authentication). The Vercel MCP fails to connect (410), because its auth was cleared on 2026-11-21 at the user's request. There is no Vercel CLI login and no bypass secret. The user needs to choose how to get access.
-- [ ] Production: waiting for the user's decision (see Outcomes).
+- [x] (2026-12-05) Verified on dev through a Vercel MCP share link (`get_access_to_vercel_url`), with my own test user and activity on Neon dev, deleted afterwards:
+  - Anonymous GET: 200, no phone, `noindex`, `og:title` set.
+  - POST/PUT/PATCH/DELETE: 405. Anonymous share API (create and regenerate): 401.
+  - After regenerate: old token 404, new token 200.
+  - The admin UI e2e was not run on dev, because that needs a dev admin account.
+- [x] (2026-12-05) The user merged to `main` as 217e7f1. Production deploy `dpl_9i22vkvLQYmMdFwogTukMbxDK6y2` failed in `safe-migrate` step 3: `Neon API createBranch failed: endpoints limit exceeded; endpoint_type:"read_only"`. Prod still serves the previous build, and the prod DB is untouched (`migrate status`: `20261205025224_punch_share_token` not applied).
+- [x] (2026-12-05) Fix on branch `fix/neon-backup-no-compute`: `prisma/neon-branch.ts` creates backup branches without `endpoints`. Neon docs: without `endpoints` the branch is created with no compute. Test added first; it failed, then passed.
+- [ ] Production: the user decides when to merge the fix. The next production build then runs safe-migrate again and applies the migration.
 
 ## Surprises & Discoveries
 

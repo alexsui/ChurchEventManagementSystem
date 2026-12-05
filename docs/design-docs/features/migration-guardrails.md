@@ -95,7 +95,9 @@ copy-on-write snapshot of the production database.
 
 ### Flow
 
-1. **Create branch** via Neon API: `pre-migrate-{YYYYMMDD-HHmmss}`
+1. **Create branch** via Neon API: `pre-migrate-{YYYYMMDD-HHmmss}`, with no compute
+   endpoint (storage only). Requesting a read-only compute for every backup hit the
+   project's endpoint limit on 2026-12-05 and failed the production build.
 2. **Run** `prisma migrate deploy`
 3. **On success**: clean up old branches, keep the 3 most recent `pre-migrate-*` branches
 4. **On failure**: branch exists as restore point — restore via Neon dashboard or API

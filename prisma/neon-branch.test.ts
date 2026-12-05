@@ -39,6 +39,20 @@ describe("createBranch", () => {
     );
   });
 
+  it("creates the backup without a compute, so it never counts against the endpoint limit", async () => {
+    vi.spyOn(global, "fetch").mockResolvedValueOnce(
+      new Response(JSON.stringify({ branch: { id: "br-1", name: "pre-migrate-x" } }), {
+        status: 201,
+      })
+    );
+
+    await createBranch(config, "pre-migrate-x");
+
+    const body = JSON.parse(vi.mocked(fetch).mock.calls[0][1]!.body as string);
+    expect(body).toEqual({ branch: { parent_id: config.parentBranchId, name: "pre-migrate-x" } });
+    expect(body).not.toHaveProperty("endpoints");
+  });
+
   it("throws on API error", async () => {
     vi.spyOn(global, "fetch").mockResolvedValueOnce(
       new Response(JSON.stringify({ message: "quota exceeded" }), {

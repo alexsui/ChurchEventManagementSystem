@@ -28,8 +28,10 @@ export async function createBranch(
   const res = await fetch(`${NEON_API_BASE}/projects/${config.projectId}/branches`, {
     method: "POST",
     headers: headers(config.apiKey),
+    // No `endpoints`: the backup is a storage-only snapshot. Requesting a compute here hit the
+    // project's endpoint limit and failed the production build (2026-12-05). Add a compute in
+    // the Neon console only when you need to inspect or restore the backup.
     body: JSON.stringify({
-      endpoints: [{ type: "read_only" }],
       branch: { parent_id: config.parentBranchId, name },
     }),
   });

@@ -73,6 +73,10 @@ npx tsx prisma/safe-migrate.ts --check-only
 - Backup branches are named `pre-migrate-{YYYYMMDD-HHmmss}`
 - The 3 most recent are kept; older ones are auto-deleted
 - If a migration fails, the backup branch is preserved for restore via Neon dashboard
+- Backup branches are created **without a compute** (storage only), so they never count against the
+  project's compute endpoint limit. Before 2026-12-05 each backup also got a read-only compute,
+  and the production build failed with `endpoints limit exceeded`. To inspect a backup, add a
+  compute to it in the Neon console (or restore from it directly)
 - Requires `NEON_API_KEY`, `NEON_PROJECT_ID`, and `NEON_BRANCH_ID` env vars (set in Vercel, Production only)
 
 ### Infrastructure
