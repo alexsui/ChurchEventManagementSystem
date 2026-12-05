@@ -116,6 +116,7 @@ model User {
   teamDefaultMemberships TeamDefaultMember[]
   punchMemberships       PunchMember[]
   punchRecordsMadeUp     PunchRecord[] @relation("punchRecordPunchedBy")
+  punchExemptionsMarked  PunchExemption[] @relation("punchExemptionCreatedBy")
 }
 
 model Team {
@@ -373,7 +374,8 @@ model PunchMember {
 
   activity PunchActivity @relation(fields: [activityId], references: [id], onDelete: Cascade)
   user     User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  records  PunchRecord[]
+  records    PunchRecord[]
+  exemptions PunchExemption[]
 
   @@unique([activityId, userId])
 }
@@ -389,6 +391,22 @@ model PunchRecord {
 
   member    PunchMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
   punchedBy User?       @relation("punchRecordPunchedBy", fields: [punchedById], references: [id], onDelete: SetNull)
+
+  @@unique([memberId, date])
+}
+
+// 無需出席: the member is not expected on this date, so it does not count toward their
+// 應出席. Marked by an admin before or after the date. A punch on the same date still
+// counts as attended. createdById is the admin who marked it.
+model PunchExemption {
+  id          String   @id @default(cuid())
+  memberId    String
+  date        DateTime @db.Date
+  createdAt   DateTime @default(now())
+  createdById String?
+
+  member    PunchMember @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  createdBy User?       @relation("punchExemptionCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
 
   @@unique([memberId, date])
 }

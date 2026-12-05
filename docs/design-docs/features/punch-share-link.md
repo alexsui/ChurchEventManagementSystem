@@ -4,7 +4,7 @@
 | :------ | :-------------------------------------------------------------- |
 | Version | v1.0                                                            |
 | Date    | 2026-12-05                                                      |
-| Status  | On dev; production pending                                      |
+| Status  | In production                                                   |
 | Scope   | Public read-only attendance table for one punch (打卡) activity |
 
 ---

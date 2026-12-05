@@ -48,7 +48,13 @@ import {
 } from "@/components/ui/alert-dialog";
 import { QRCodeDisplay } from "@/components/shared/qrcode-display";
 import { useAdminPermissions } from "@/contexts/admin-permissions";
-import { punchErrorMessages, punchNavLabel, punchShareLabels } from "@/lib/constants";
+import {
+  punchErrorMessages,
+  punchExemptLabels,
+  punchNavLabel,
+  punchShareLabels,
+} from "@/lib/constants";
+import { isActiveOn } from "@/lib/punch-attendance";
 import { formatPercent } from "@/lib/formatters";
 import { exportPunchStatsToExcel } from "@/lib/excel-export";
 import {
@@ -66,6 +72,13 @@ interface PunchRecordItem {
   punchedBy: { name: string | null } | null;
 }
 
+interface PunchExemptionItem {
+  id: string;
+  date: string;
+  /** Admin who marked 無需出席 */
+  createdBy: { name: string | null } | null;
+}
+
 interface MemberStats {
   memberId: string;
   userId: string;
@@ -78,6 +91,7 @@ interface MemberStats {
   eligible: number;
   rate: number | null;
   records: PunchRecordItem[];
+  exemptions: PunchExemptionItem[];
 }
 
 interface ActivityDetail {
@@ -279,17 +293,23 @@ export default function PunchActivityDetailPage() {
     });
   }
 
-  /** Selectable make-up dates: within the activity and the member's roster window, up to today. */
+  /**
+   * Selectable dates: within the activity and the member's roster window. 無需出席 can be
+   * marked ahead of time; a make-up punch only up to today (punchMax).
+   */
   function makeUpRange(member: MemberStats) {
-    if (!detail) return { min: "", max: "" };
+    if (!detail) return { min: "", max: "", punchMax: "" };
     const min = [detail.startDate, member.joinedOn].sort().at(-1)!;
-    const max = [taipeiToday(), detail.endDate, member.leftOn ?? detail.endDate].sort()[0];
-    return { min, max };
+    const max = [detail.endDate, member.leftOn ?? detail.endDate].sort()[0];
+    const punchMax = [taipeiToday(), max].sort()[0];
+    return { min, max, punchMax };
   }
 
   function openRecords(member: MemberStats) {
     setRecordsMemberId(member.memberId);
-    setMakeUpDate(makeUpRange(member).max);
+    // Today when selectable; otherwise the nearest selectable date
+    const { min, punchMax } = makeUpRange(member);
+    setMakeUpDate([min, punchMax].sort().at(-1)!);
   }
 
   async function handleMakeUp(e: React.FormEvent) {
@@ -300,6 +320,21 @@ export default function PunchActivityDetailPage() {
     });
     if (!ok) return;
     toast.success("已補打卡");
+    fetchDetail();
+  }
+
+  async function handleExempt(memberId: string, date: string) {
+    const ok = await send(`${apiBase}/members/${memberId}/exemptions`, "POST", { date });
+    if (!ok) return;
+    toast.success(punchExemptLabels.exempted);
+    fetchDetail();
+  }
+
+  async function handleRestore(memberId: string, exemption: PunchExemptionItem) {
+    if (!(await send(`${apiBase}/members/${memberId}/exemptions/${exemption.id}`, "DELETE"))) {
+      return;
+    }
+    toast.success(punchExemptLabels.restored);
     fetchDetail();
   }
 
@@ -395,7 +430,23 @@ export default function PunchActivityDetailPage() {
   const recordsMember = detail.members.find((m) => m.memberId === recordsMemberId) ?? null;
   const shareUrl = detail.shareToken && origin ? `${origin}/punch/shared/${detail.shareToken}` : "";
   const makeUpBounds = recordsMember ? makeUpRange(recordsMember) : null;
-  const makeUpIsNewDate = !!makeUpDate && !detail.dates.some((d) => d.date === makeUpDate);
+  const makeUpIsFuture = !!makeUpBounds && makeUpDate > makeUpBounds.punchMax;
+  const makeUpIsNewDate =
+    !!makeUpDate && !makeUpIsFuture && !detail.dates.some((d) => d.date === makeUpDate);
+  // Dialog rows: rehearsals in the member's window, plus any punch or 無需出席 date; newest first
+  const recordsDays = recordsMember
+    ? [
+        ...new Set([
+          ...detail.dates
+            .map((d) => d.date)
+            .filter((date) => isActiveOn(date, recordsMember.joinedOn, recordsMember.leftOn)),
+          ...recordsMember.records.map((r) => r.date),
+          ...recordsMember.exemptions.map((e) => e.date),
+        ]),
+      ]
+        .sort()
+        .reverse()
+    : [];
 
   return (
     <div className="space-y-6">
@@ -736,7 +787,7 @@ export default function PunchActivityDetailPage() {
           <DialogHeader>
             <DialogTitle>{recordsMember?.name ?? ""}</DialogTitle>
           </DialogHeader>
-          {canWrite && makeUpBounds && (
+          {canWrite && recordsMember && makeUpBounds && (
             <form onSubmit={handleMakeUp} className="space-y-2">
               <Label htmlFor="makeup-date">日期</Label>
               <div className="flex gap-2">
@@ -749,42 +800,89 @@ export default function PunchActivityDetailPage() {
                   onChange={(e) => setMakeUpDate(e.target.value)}
                   required
                 />
-                <Button type="submit">補打卡</Button>
+                <Button type="submit" disabled={makeUpIsFuture}>
+                  補打卡
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={!makeUpDate}
+                  onClick={() => handleExempt(recordsMember.memberId, makeUpDate)}
+                >
+                  {punchExemptLabels.exempt}
+                </Button>
               </div>
               {makeUpIsNewDate && (
-                <p className="text-sm text-muted-foreground">這天會成為新的團練日期</p>
+                <p className="text-sm text-muted-foreground">補打卡後，這天會成為新的團練日期</p>
               )}
             </form>
           )}
           <div className="max-h-80 overflow-y-auto rounded-md border">
-            {!recordsMember || recordsMember.records.length === 0 ? (
+            {!recordsMember || recordsDays.length === 0 ? (
               <p className="p-3 text-center text-sm text-muted-foreground">尚無打卡紀錄</p>
             ) : (
               <ul className="divide-y">
-                {recordsMember.records.map((r) => (
-                  <li
-                    key={r.id}
-                    className="flex items-center justify-between gap-2 px-3 py-1.5 text-sm"
-                  >
-                    <span>{formatDateOnlyWithWeekday(r.date)}</span>
-                    <span className="flex items-center gap-1 text-muted-foreground">
-                      {r.punchedBy
-                        ? `補打卡 · ${r.punchedBy.name ?? "—"}`
-                        : formatTaipeiClock(r.punchedAt)}
-                      {canWrite && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="text-destructive hover:text-destructive"
-                          onClick={() => confirmDeleteRecord(recordsMember.memberId, r)}
-                          aria-label={`刪除 ${r.date} 的打卡`}
-                        >
-                          <Trash2 className="size-4" />
-                        </Button>
-                      )}
-                    </span>
-                  </li>
-                ))}
+                {recordsDays.map((date) => {
+                  const record = recordsMember.records.find((r) => r.date === date);
+                  const exemption = recordsMember.exemptions.find((e) => e.date === date);
+                  return (
+                    <li
+                      key={date}
+                      className="flex items-center justify-between gap-2 px-3 py-1.5 text-sm"
+                    >
+                      <span>{formatDateOnlyWithWeekday(date)}</span>
+                      <span className="flex items-center gap-1 text-muted-foreground">
+                        {/* A punch wins over 無需出席 */}
+                        {record ? (
+                          <>
+                            {record.punchedBy
+                              ? `補打卡 · ${record.punchedBy.name ?? "—"}`
+                              : formatTaipeiClock(record.punchedAt)}
+                            {canWrite && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="text-destructive hover:text-destructive"
+                                onClick={() => confirmDeleteRecord(recordsMember.memberId, record)}
+                                aria-label={`刪除 ${record.date} 的打卡`}
+                              >
+                                <Trash2 className="size-4" />
+                              </Button>
+                            )}
+                          </>
+                        ) : exemption ? (
+                          <>
+                            {`${punchExemptLabels.exempt} · ${exemption.createdBy?.name ?? "—"}`}
+                            {canWrite && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => handleRestore(recordsMember.memberId, exemption)}
+                                aria-label={`${punchExemptLabels.restore} ${date}`}
+                              >
+                                {punchExemptLabels.restore}
+                              </Button>
+                            )}
+                          </>
+                        ) : (
+                          <>
+                            {punchExemptLabels.absent}
+                            {canWrite && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => handleExempt(recordsMember.memberId, date)}
+                                aria-label={`${punchExemptLabels.exempt} ${date}`}
+                              >
+                                {punchExemptLabels.exempt}
+                              </Button>
+                            )}
+                          </>
+                        )}
+                      </span>
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </div>

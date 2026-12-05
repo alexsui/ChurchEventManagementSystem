@@ -258,7 +258,7 @@ test.describe("打卡 (punch) activity", () => {
     ).toContainText(/\d{1,2}:\d{2}/);
 
     await dialog.getByLabel("日期").fill(yesterday);
-    await expect(dialog.getByText("這天會成為新的團練日期")).toBeVisible();
+    await expect(dialog.getByText("補打卡後，這天會成為新的團練日期")).toBeVisible();
     await dialog.getByRole("button", { name: "補打卡" }).click();
     await expect(page.getByText("已補打卡")).toBeVisible({ timeout: 5000 });
     await expect(
@@ -321,5 +321,128 @@ test.describe("打卡 (punch) activity", () => {
     await visitor.goto(shareUrl);
     await expect(visitor.getByRole("row").filter({ hasText: "劉大華" })).toContainText("0 / 0");
     await visitor.context().close();
+  });
+
+  /** Make up a punch from a member's 打卡紀錄 dialog (left open). */
+  async function makeUp(page: Page, name: string, date: string) {
+    await page.getByRole("button", { name: `打卡紀錄 ${name}` }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("日期").fill(date);
+    await dialog.getByRole("button", { name: "補打卡" }).click();
+    await expect(
+      dialog.getByRole("listitem").filter({ hasText: formatDateOnlyWithWeekday(date) })
+    ).toContainText("補打卡 · ");
+    return dialog;
+  }
+
+  test("admin marks an absence as 無需出席 → it no longer counts toward 應出席", async ({
+    page,
+  }) => {
+    await page.goto(`/admin/punch/${activityId}`);
+    // 趙雅婷 joins; 劉大華 comes on day -2, 趙雅婷 on day -1, so 劉大華 missed day -1
+    await page.getByRole("button", { name: "新增成員" }).click();
+    await page.getByLabel("加入日期").fill(shift(-7));
+    await page.getByLabel("搜尋使用者").fill("趙雅婷");
+    await page.getByRole("button", { name: "加入 趙雅婷" }).click();
+    await expect(page.getByText("已加入名單")).toBeVisible({ timeout: 5000 });
+    await page.getByRole("button", { name: "完成" }).click();
+
+    await makeUp(page, "劉大華", shift(-2));
+    await page.keyboard.press("Escape");
+    await makeUp(page, "趙雅婷", shift(-1));
+    await page.keyboard.press("Escape");
+    const dahua = page.getByRole("row").filter({ hasText: "劉大華" });
+    await expect(dahua).toContainText("1 / 2");
+    await expect(dahua).toContainText("50%");
+
+    await page.getByRole("button", { name: "打卡紀錄 劉大華" }).click();
+    const dialog = page.getByRole("dialog");
+    const missed = dialog
+      .getByRole("listitem")
+      .filter({ hasText: formatDateOnlyWithWeekday(shift(-1)) });
+    await expect(missed).toContainText("缺席");
+    await missed.getByRole("button", { name: `無需出席 ${shift(-1)}` }).click();
+    await expect(page.getByText("已標記無需出席")).toBeVisible({ timeout: 5000 });
+    await expect(missed).toContainText("無需出席 · ");
+
+    await page.keyboard.press("Escape");
+    await expect(dahua).toContainText("1 / 1");
+    await expect(dahua).toContainText("100%");
+    await expect(page.getByRole("row").filter({ hasText: "趙雅婷" })).toContainText("1 / 2");
+  });
+
+  test("the share page and Excel show 無需出席 as －", async ({ page, browser }) => {
+    const visitor = await anonymousPage(browser);
+    await visitor.goto(shareUrl);
+    await expect(visitor.getByRole("row").filter({ hasText: "劉大華" })).toContainText("1 / 1");
+    expect(await shareMark(visitor, "劉大華", shift(-1))).toBe("－");
+    expect(await shareMark(visitor, "劉大華", shift(-2))).toBe("✓");
+    expect(await shareMark(visitor, "趙雅婷", shift(-2))).toBe("✗");
+    await visitor.context().close();
+
+    await page.goto(`/admin/punch/${activityId}`);
+    const downloadPromise = page.waitForEvent("download");
+    await page.getByRole("button", { name: "匯出 Excel" }).click();
+    const workbook = XLSX.readFile(await (await downloadPromise).path());
+    const rows = XLSX.utils.sheet_to_json<string[]>(workbook.Sheets["出席率"], { header: 1 });
+    expect(rows[0].slice(-2)).toEqual([shift(-2), shift(-1)]);
+    expect(rows.find((r) => r[0] === "劉大華")).toEqual([
+      "劉大華",
+      "0972345678",
+      shift(-7),
+      "",
+      1,
+      1,
+      "100%",
+      "✓",
+      "－",
+    ]);
+  });
+
+  test("無需出席 can be marked ahead of time, and undone", async ({ page }) => {
+    await page.goto(`/admin/punch/${activityId}`);
+    await page.getByRole("button", { name: "打卡紀錄 劉大華" }).click();
+    const dialog = page.getByRole("dialog");
+
+    // A future date: no make-up punch, but 無需出席 is allowed
+    await dialog.getByLabel("日期").fill(shift(3));
+    await expect(dialog.getByRole("button", { name: "補打卡" })).toBeDisabled();
+    await dialog.getByRole("button", { name: "無需出席", exact: true }).click();
+    await expect(
+      dialog.getByRole("listitem").filter({ hasText: formatDateOnlyWithWeekday(shift(3)) })
+    ).toContainText("無需出席 · ");
+
+    const excused = dialog
+      .getByRole("listitem")
+      .filter({ hasText: formatDateOnlyWithWeekday(shift(-1)) });
+    await excused.getByRole("button", { name: `還原 ${shift(-1)}` }).click();
+    await expect(page.getByText("已還原")).toBeVisible({ timeout: 5000 });
+    await expect(excused).toContainText("缺席");
+
+    await page.keyboard.press("Escape");
+    const dahua = page.getByRole("row").filter({ hasText: "劉大華" });
+    await expect(dahua).toContainText("1 / 2");
+    await expect(dahua).toContainText("50%");
+  });
+
+  test("marking 無需出席 needs attendance:write", async ({ page, browser }) => {
+    const detail = await (await page.request.get(`/api/punch-activities/${activityId}`)).json();
+    const member = detail.members.find((m: { name: string }) => m.name === "劉大華");
+    const api = `/api/punch-activities/${activityId}/members/${member.memberId}/exemptions`;
+    const data = { date: shift(-1) };
+
+    const visitor = await anonymousPage(browser);
+    expect((await visitor.request.post(api, { data })).status()).toBe(401);
+    await visitor.context().close();
+
+    // 傳道人 (PASTOR) is seeded with attendance: ["read"]
+    const reader = await anonymousPage(browser);
+    await reader.goto("/login");
+    await fillLogin(reader, "pastor@church.org");
+    await reader.waitForURL((url) => !url.pathname.startsWith("/login"));
+    expect((await reader.request.post(api, { data })).status()).toBe(403);
+    const exemptionId = member.exemptions[0].id;
+    expect((await reader.request.delete(`${api}/${exemptionId}`)).status()).toBe(403);
+    await reader.context().close();
   });
 });

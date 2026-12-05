@@ -137,8 +137,11 @@ inside their roster window. Admin pages live at `/admin/punch` and reuse the
 `attendance` permission module. Members can punch based on roster membership
 alone, with no role permission needed. Admins with `attendance:write` can make
 up a punch for a member on a past date (`PunchRecord.punchedById` records who)
-and delete single records. Stats export to Excel. They can also generate a
-public read-only stats link (`/punch/shared/[token]`, token in
+and delete single records. They can also mark a member 無需出席 on a date,
+ahead of time or after (`PunchExemption`); that date then does not count toward
+the member's expected rehearsals unless they punched anyway. The per-date rule
+lives in `src/lib/punch-attendance.ts`. Stats export to Excel. Admins can also
+generate a public read-only stats link (`/punch/shared/[token]`, token in
 `PunchActivity.shareToken`); regenerating replaces the token, and the page shows
 names and attendance only, with no login.
 

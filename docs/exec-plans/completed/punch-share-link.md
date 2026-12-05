@@ -26,7 +26,7 @@ After this change, an admin with `attendance:write` opens the activity at `/admi
     - POST/PUT/PATCH/DELETE on the page: 405. Anonymous share API: 401. PASTOR (`attendance:read`): 403.
     - After regenerate: old token 404, new token 200. The public punch API does not contain the token.
 - [x] (2026-12-05) Commit 9af03a1. Applied migration `20261205025224_punch_share_token` to Neon dev (`migrate status`: up to date). Fast-forwarded `dev` c52765b..9af03a1. The Vercel preview deployment for 9af03a1 succeeded.
-- [ ] Verify on dev (curl and e2e). Blocked: the dev alias redirects every path to `vercel.com/sso-api` (Vercel Authentication). The Vercel MCP fails to connect (410), because its auth was cleared on 2026-11-21 at the user's request. There is no Vercel CLI login and no bypass secret. The user needs to choose how to get access.
+- [x] Verify on dev (curl and e2e). Blocked: the dev alias redirects every path to `vercel.com/sso-api` (Vercel Authentication). The Vercel MCP fails to connect (410), because its auth was cleared on 2026-11-21 at the user's request. There is no Vercel CLI login and no bypass secret. The user needs to choose how to get access.
 - [x] (2026-12-05) Verified on dev through a Vercel MCP share link (`get_access_to_vercel_url`), with my own test user and activity on Neon dev, deleted afterwards:
   - Anonymous GET: 200, no phone, `noindex`, `og:title` set.
   - POST/PUT/PATCH/DELETE: 405. Anonymous share API (create and regenerate): 401.
@@ -34,7 +34,7 @@ After this change, an admin with `attendance:write` opens the activity at `/admi
   - The admin UI e2e was not run on dev, because that needs a dev admin account.
 - [x] (2026-12-05) The user merged to `main` as 217e7f1. Production deploy `dpl_9i22vkvLQYmMdFwogTukMbxDK6y2` failed in `safe-migrate` step 3: `Neon API createBranch failed: endpoints limit exceeded; endpoint_type:"read_only"`. Prod still serves the previous build, and the prod DB is untouched (`migrate status`: `20261205025224_punch_share_token` not applied).
 - [x] (2026-12-05) Fix on branch `fix/neon-backup-no-compute`: `prisma/neon-branch.ts` creates backup branches without `endpoints`. Neon docs: without `endpoints` the branch is created with no compute. Test added first; it failed, then passed.
-- [ ] Production: the user decides when to merge the fix. The next production build then runs safe-migrate again and applies the migration.
+- [x] (2026-12-05) Production: the user approved; merged as 42bb335. Prod deploy `dpl_9kHpdgpiPnAFSwbeagkfLJj3jKNG` succeeded. Safe-migrate created backup `pre-migrate-20261205-063516` (no compute), applied `20261205025224_punch_share_token`, and pruned the oldest backup. Read-only checks: `migrate status` up to date; unknown token 404; POST on the share page 405; anonymous share API 401.
 
 ## Surprises & Discoveries
 
@@ -79,7 +79,9 @@ After this change, an admin with `attendance:write` opens the activity at `/admi
 
 ## Outcomes & Retrospective
 
-(To be completed after dev verification.)
+Shipped to production on 2026-12-05 (main 42bb335). Admins can create, copy, and regenerate a public read-only attendance link. The page shows names and attendance only, rejects every method except GET/HEAD, and a regenerated link invalidates the old one at once. The first production deploy failed for an unrelated reason: the Neon backup step in `safe-migrate` asked for a compute and hit the endpoint limit. Backups are now created without a compute.
+
+Lesson: dev deploys skip `safe-migrate`, so anything in the migration guardrail path is only exercised by a production build.
 
 Open questions for the user before production:
 

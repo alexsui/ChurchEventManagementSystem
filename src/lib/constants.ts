@@ -125,6 +125,15 @@ export const punchShareLabels = {
   noMembers: "尚無成員",
 };
 
+// 無需出席: a member is not expected on a date, so it does not count toward 應出席
+export const punchExemptLabels = {
+  exempt: "無需出席",
+  absent: "缺席",
+  restore: "還原",
+  exempted: "已標記無需出席",
+  restored: "已還原",
+};
+
 // Admin error messages, keyed by API error code
 export const punchErrorMessages: Record<string, string> = {
   INVALID_INPUT: "資料有誤，請檢查名稱與日期",
@@ -138,4 +147,6 @@ export const punchErrorMessages: Record<string, string> = {
   NOT_ON_ROSTER: "這天不在名單期間內",
   ALREADY_PUNCHED: "這天已打卡",
   RECORD_NOT_FOUND: "找不到這筆打卡紀錄",
+  ALREADY_EXEMPT: "這天已標記無需出席",
+  EXEMPTION_NOT_FOUND: "找不到這筆無需出席紀錄",
 };

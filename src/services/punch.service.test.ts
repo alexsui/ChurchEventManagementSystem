@@ -21,6 +21,10 @@ const mockPrisma = vi.hoisted(() => ({
     create: vi.fn(),
     deleteMany: vi.fn(),
   },
+  punchExemption: {
+    create: vi.fn(),
+    deleteMany: vi.fn(),
+  },
   user: {
     findUnique: vi.fn(),
   },
@@ -61,6 +65,8 @@ import {
   createPunchShareToken,
   regeneratePunchShareToken,
   getPunchSharedStats,
+  exemptPunchDate,
+  deletePunchExemption,
   PunchServiceError,
 } from "./punch.service";
 
@@ -176,6 +182,52 @@ describe("punch.service", () => {
       });
       expect(stats).toEqual({ attendedDates: [], attended: 0, eligible: 0, rate: null });
     });
+
+    it("does not count a 無需出席 date the member skipped toward 應出席", () => {
+      const stats = computePunchStats(dates, {
+        joinedOn: "2026-12-15",
+        leftOn: null,
+        punchedDates: ["2027-01-05", "2027-02-02"],
+        exemptDates: ["2027-01-12", "2027-03-02"],
+      });
+      expect(stats).toEqual({
+        attendedDates: ["2027-01-05", "2027-02-02"],
+        attended: 2,
+        eligible: 2,
+        rate: 1,
+      });
+    });
+
+    it("counts a punch on a 無需出席 date as attended", () => {
+      const stats = computePunchStats(dates, {
+        joinedOn: "2026-12-15",
+        leftOn: null,
+        punchedDates: ["2027-01-05"],
+        exemptDates: ["2027-01-05", "2027-01-12"],
+      });
+      expect(stats.attendedDates).toEqual(["2027-01-05"]);
+      expect(stats.eligible).toBe(3);
+    });
+
+    it("ignores 無需出席 dates that are not rehearsals", () => {
+      const stats = computePunchStats(dates, {
+        joinedOn: "2026-12-15",
+        leftOn: null,
+        punchedDates: ["2027-01-05"],
+        exemptDates: ["2027-04-06"],
+      });
+      expect(stats.eligible).toBe(4);
+    });
+
+    it("returns a null rate when every rehearsal is 無需出席", () => {
+      const stats = computePunchStats(dates, {
+        joinedOn: "2026-12-15",
+        leftOn: null,
+        punchedDates: [],
+        exemptDates: dates,
+      });
+      expect(stats).toEqual({ attendedDates: [], attended: 0, eligible: 0, rate: null });
+    });
   });
 
   describe("createPunchActivity", () => {
@@ -280,6 +332,7 @@ describe("punch.service", () => {
             leftOn: null,
             user: { name: "劉大華", phone: "0972345678" },
             records: [{ date: d("2027-01-05") }, { date: d("2027-01-12") }],
+            exemptions: [],
           },
           {
             id: "m2",
@@ -288,6 +341,7 @@ describe("punch.service", () => {
             leftOn: null,
             user: { name: "趙雅婷", phone: null },
             records: [{ date: d("2027-01-12") }],
+            exemptions: [],
           },
         ],
       });
@@ -330,6 +384,7 @@ describe("punch.service", () => {
               { id: "r2", date: d("2027-01-12"), punchedAt, punchedBy: { name: "Grace" } },
               { id: "r1", date: d("2027-01-05"), punchedAt, punchedBy: null },
             ],
+            exemptions: [],
           },
         ],
       });
@@ -340,6 +395,51 @@ describe("punch.service", () => {
         { id: "r2", date: "2027-01-12", punchedAt, punchedBy: { name: "Grace" } },
         { id: "r1", date: "2027-01-05", punchedAt, punchedBy: null },
       ]);
+    });
+  });
+
+  describe("getPunchActivityDetail with 無需出席", () => {
+    it("lists exemptions (incl. future ones) and leaves them out of 應出席", async () => {
+      const punchedAt = new Date("2027-01-05T11:00:00.000Z");
+      mockPrisma.punchActivity.findUnique.mockResolvedValue({
+        ...activity,
+        members: [
+          {
+            id: "m1",
+            userId: "u1",
+            joinedOn: d("2027-01-01"),
+            leftOn: null,
+            user: { name: "劉大華", phone: null },
+            records: [{ id: "r1", date: d("2027-01-05"), punchedAt, punchedBy: null }],
+            exemptions: [
+              { id: "e2", date: d("2027-03-02"), createdBy: null },
+              { id: "e1", date: d("2027-01-12"), createdBy: { name: "Grace" } },
+            ],
+          },
+          {
+            id: "m2",
+            userId: "u2",
+            joinedOn: d("2027-01-01"),
+            leftOn: null,
+            user: { name: "趙雅婷", phone: null },
+            records: [{ id: "r2", date: d("2027-01-12"), punchedAt, punchedBy: null }],
+            exemptions: [],
+          },
+        ],
+      });
+
+      const detail = await getPunchActivityDetail("act-1");
+
+      expect(
+        mockPrisma.punchActivity.findUnique.mock.calls[0][0].include.members.include
+      ).toHaveProperty("exemptions");
+      expect(detail.dates.map((x) => x.date)).toEqual(["2027-01-05", "2027-01-12"]);
+      expect(detail.members[0]).toMatchObject({ attended: 1, eligible: 1, rate: 1 });
+      expect(detail.members[0].exemptions).toEqual([
+        { id: "e2", date: "2027-03-02", createdBy: null },
+        { id: "e1", date: "2027-01-12", createdBy: { name: "Grace" } },
+      ]);
+      expect(detail.members[1]).toMatchObject({ attended: 1, eligible: 2, rate: 0.5 });
     });
   });
 
@@ -459,6 +559,22 @@ describe("punch.service", () => {
       });
     });
 
+    it("clears a 無需出席 mark on that date (the punch wins)", async () => {
+      mockPrisma.punchActivity.findUnique.mockResolvedValue(activity);
+      mockPrisma.punchMember.findUnique.mockResolvedValue({
+        id: "m1",
+        joinedOn: d("2027-01-01"),
+        leftOn: null,
+      });
+      mockPrisma.punchRecord.create.mockResolvedValue({ id: "r1" });
+
+      await punchToday("act-1", "u1", NOW);
+
+      expect(mockPrisma.punchExemption.deleteMany).toHaveBeenCalledWith({
+        where: { memberId: "m1", date: d("2027-03-10") },
+      });
+    });
+
     it("throws ALREADY_PUNCHED on a second punch the same day", async () => {
       mockPrisma.punchActivity.findUnique.mockResolvedValue(activity);
       mockPrisma.punchMember.findUnique.mockResolvedValue({
@@ -543,9 +659,21 @@ describe("punch.service", () => {
       });
     });
 
+    it("clears a 無需出席 mark on that date (the punch wins)", async () => {
+      mockPrisma.punchRecord.create.mockResolvedValue({ id: "r1" });
+
+      await makeUpPunch("act-1", "m1", "2027-03-01", "admin-1", NOW);
+
+      expect(mockPrisma.punchExemption.deleteMany).toHaveBeenCalledWith({
+        where: { memberId: "m1", date: d("2027-03-01") },
+      });
+    });
+
     it("throws ALREADY_PUNCHED when the member already has a record that day", async () => {
       mockPrisma.punchRecord.create.mockRejectedValue(prismaUniqueError());
       await expectCode(makeUpPunch("act-1", "m1", "2027-03-01", "admin-1", NOW), "ALREADY_PUNCHED");
+      // A failed punch leaves any 無需出席 mark alone
+      expect(mockPrisma.punchExemption.deleteMany).not.toHaveBeenCalled();
     });
   });
 
@@ -570,6 +698,96 @@ describe("punch.service", () => {
       mockPrisma.punchMember.findFirst.mockResolvedValue({ id: "m1" });
       mockPrisma.punchRecord.deleteMany.mockResolvedValue({ count: 0 });
       await expectCode(deletePunchRecord("act-1", "m1", "r9"), "RECORD_NOT_FOUND");
+    });
+  });
+
+  describe("exemptPunchDate", () => {
+    const member = {
+      id: "m1",
+      activityId: "act-1",
+      joinedOn: d("2027-01-10"),
+      leftOn: d("2027-06-30"),
+    };
+
+    beforeEach(() => {
+      mockPrisma.punchActivity.findUnique.mockResolvedValue(activity);
+      mockPrisma.punchMember.findFirst.mockResolvedValue(member);
+      mockPrisma.punchRecord.findUnique.mockResolvedValue(null);
+    });
+
+    it("throws NOT_FOUND when the activity does not exist", async () => {
+      mockPrisma.punchActivity.findUnique.mockResolvedValue(null);
+      await expectCode(exemptPunchDate("act-9", "m1", "2027-03-01", "admin-1"), "NOT_FOUND");
+    });
+
+    it("throws MEMBER_NOT_FOUND for a member of another activity", async () => {
+      mockPrisma.punchMember.findFirst.mockResolvedValue(null);
+      await expectCode(exemptPunchDate("act-1", "m9", "2027-03-01", "admin-1"), "MEMBER_NOT_FOUND");
+    });
+
+    it("rejects an invalid date", async () => {
+      await expectCode(exemptPunchDate("act-1", "m1", "2027-02-30", "admin-1"), "INVALID_DATE");
+    });
+
+    it("throws OUT_OF_RANGE for a date outside the activity period", async () => {
+      mockPrisma.punchMember.findFirst.mockResolvedValue({ ...member, leftOn: null });
+      await expectCode(exemptPunchDate("act-1", "m1", "2028-01-01", "admin-1"), "OUT_OF_RANGE");
+    });
+
+    it("throws NOT_ON_ROSTER outside the member's window", async () => {
+      await expectCode(exemptPunchDate("act-1", "m1", "2027-01-09", "admin-1"), "NOT_ON_ROSTER");
+      await expectCode(exemptPunchDate("act-1", "m1", "2027-07-01", "admin-1"), "NOT_ON_ROSTER");
+    });
+
+    it("throws ALREADY_PUNCHED when the member punched that day", async () => {
+      mockPrisma.punchRecord.findUnique.mockResolvedValue({ id: "r1" });
+      await expectCode(exemptPunchDate("act-1", "m1", "2027-03-01", "admin-1"), "ALREADY_PUNCHED");
+      expect(mockPrisma.punchRecord.findUnique).toHaveBeenCalledWith({
+        where: { memberId_date: { memberId: "m1", date: d("2027-03-01") } },
+      });
+      expect(mockPrisma.punchExemption.create).not.toHaveBeenCalled();
+    });
+
+    it("marks a future date, attributed to the admin", async () => {
+      mockPrisma.punchExemption.create.mockResolvedValue({ id: "e1" });
+
+      await exemptPunchDate("act-1", "m1", "2027-05-04", "admin-1");
+
+      expect(mockPrisma.punchExemption.create).toHaveBeenCalledWith({
+        data: { memberId: "m1", date: d("2027-05-04"), createdById: "admin-1" },
+      });
+    });
+
+    it("throws ALREADY_EXEMPT when the date is already marked", async () => {
+      mockPrisma.punchExemption.create.mockRejectedValue(prismaUniqueError());
+      await expectCode(exemptPunchDate("act-1", "m1", "2027-03-01", "admin-1"), "ALREADY_EXEMPT");
+    });
+  });
+
+  describe("deletePunchExemption", () => {
+    it("deletes the exemption only within that member", async () => {
+      mockPrisma.punchMember.findFirst.mockResolvedValue({ id: "m1" });
+      mockPrisma.punchExemption.deleteMany.mockResolvedValue({ count: 1 });
+
+      await deletePunchExemption("act-1", "m1", "e1");
+
+      expect(mockPrisma.punchMember.findFirst).toHaveBeenCalledWith({
+        where: { id: "m1", activityId: "act-1" },
+      });
+      expect(mockPrisma.punchExemption.deleteMany).toHaveBeenCalledWith({
+        where: { id: "e1", memberId: "m1" },
+      });
+    });
+
+    it("throws MEMBER_NOT_FOUND for a member of another activity", async () => {
+      mockPrisma.punchMember.findFirst.mockResolvedValue(null);
+      await expectCode(deletePunchExemption("act-1", "m9", "e1"), "MEMBER_NOT_FOUND");
+    });
+
+    it("throws EXEMPTION_NOT_FOUND when the exemption is not this member's", async () => {
+      mockPrisma.punchMember.findFirst.mockResolvedValue({ id: "m1" });
+      mockPrisma.punchExemption.deleteMany.mockResolvedValue({ count: 0 });
+      await expectCode(deletePunchExemption("act-1", "m1", "e9"), "EXEMPTION_NOT_FOUND");
     });
   });
 
@@ -679,6 +897,7 @@ describe("punch.service", () => {
             leftOn: null,
             user: { name: "劉大華", phone: "0972345678" },
             records: [{ id: "r1", date: d("2027-01-05"), punchedAt, punchedBy: { name: "Grace" } }],
+            exemptions: [],
           },
           {
             id: "m2",
@@ -687,6 +906,7 @@ describe("punch.service", () => {
             leftOn: null,
             user: { name: "趙雅婷", phone: "0911222333" },
             records: [{ id: "r2", date: d("2027-01-12"), punchedAt, punchedBy: null }],
+            exemptions: [],
           },
         ],
       });
@@ -719,6 +939,38 @@ describe("punch.service", () => {
       for (const secret of ["0972345678", "0911222333", "u1", "m1", "r1", "Grace", TOKEN]) {
         expect(json).not.toContain(secret);
       }
+      expectNoWrites();
+    });
+
+    it("shows 無需出席 dates as exempt, without who marked them", async () => {
+      mockPrisma.punchActivity.findUnique.mockResolvedValueOnce({
+        ...activity,
+        members: [
+          {
+            joinedOn: d("2027-01-01"),
+            leftOn: null,
+            user: { name: "劉大華" },
+            records: [{ date: d("2027-01-05") }],
+            exemptions: [{ date: d("2027-01-12") }],
+          },
+          {
+            joinedOn: d("2027-01-01"),
+            leftOn: null,
+            user: { name: "趙雅婷" },
+            records: [{ date: d("2027-01-12") }],
+            exemptions: [],
+          },
+        ],
+      });
+
+      const stats = await getPunchSharedStats(TOKEN);
+
+      const { select } = mockPrisma.punchActivity.findUnique.mock.calls[0][0];
+      expect(select.members.select.exemptions).toEqual({ select: { date: true } });
+      expect(stats?.members).toEqual([
+        { name: "劉大華", attended: 1, eligible: 1, rate: 1, attendance: ["present", "exempt"] },
+        { name: "趙雅婷", attended: 1, eligible: 2, rate: 0.5, attendance: ["absent", "present"] },
+      ]);
       expectNoWrites();
     });
   });
