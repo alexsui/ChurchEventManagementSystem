@@ -18,8 +18,8 @@ After this change, an admin with `attendance:write` opens a member's 打卡紀�
 - [x] (2026-12-05) Unit tests: 281 passed (23 new). `tsc` clean. ESLint: only the 12 known errors in untouched files.
 - [x] (2026-12-05) Local full e2e with installed Google Chrome: 66 passed, 3 failed; the 3 are the known `1-auth` and `3-public-event` ×2 failures. The 4 new tests passed. `npm run build`: OK. `npx tsx prisma/safe-migrate.ts --check-only`: all migrations pass.
 - [x] (2026-12-05) Subagent review: no serious bugs. Fixed: a punch (self or make-up) now deletes that date's 無需出席 mark, so deleting a mistaken punch later cannot silently bring it back; the dialog's default date stays inside the selectable range when the activity or the member's join date is in the future; the new-rehearsal hint now says it applies to 補打卡. Rollout order: apply the migration to Neon dev before pushing, because dev builds do not migrate. Unit: 283 passed. Punch e2e rerun: 20 passed.
-- [ ] Push to `dev`, apply the migration to Neon dev, smoke-test dev.
-- [ ] Merge `dev` into `main` (the user asked for prod in this session), watch the production build's `safe-migrate`, read-only prod checks.
+- [x] (2026-12-05) Applied the migration to Neon dev, then fast-forwarded `dev` to c11bfed. Dev smoke test with temporary data (two users, one activity, one 無需出席), read through a Vercel share link: the share page showed － with 1 / 1 and 100%, no emails, `noindex`; anonymous POST/DELETE on the exemptions API returned 401. The test data was deleted, and the share link then returned 404.
+- [x] (2026-12-05) Merged `dev` into `main` as 14758e7 (no-ff), at the user's request. Production deploy dpl_FeudGLJHb2UAaW8iGpuhmT8jycQS: safe-migrate created backup `pre-migrate-20261205-071357` (no compute), applied the migration, and pruned `pre-migrate-20261121-064009` (kept 3). Read-only checks: `migrate status` up to date; `/events` 200; anonymous exemptions POST and DELETE 401; unknown share token 404; POST to a share page 405.
 
 ## Surprises & Discoveries
 
@@ -35,7 +35,7 @@ After this change, an admin with `attendance:write` opens a member's 打卡紀�
 
 ## Outcomes & Retrospective
 
-(To be filled in after production.)
+Shipped to production on 2026-12-05 (main 14758e7). Admins can now excuse a member from a rehearsal before or after it, and the rate, the Excel export, and the share link all follow the same rule from `src/lib/punch-attendance.ts`. The review caught one real behaviour gap (a hidden mark coming back after a punch was deleted), fixed before release by clearing the mark when a punch is recorded. No technical debt was added. The 3 known e2e failures and 12 lint errors are unchanged and unrelated.
 
 ## Context and Orientation
 
