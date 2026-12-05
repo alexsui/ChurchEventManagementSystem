@@ -25,7 +25,8 @@ After this change, an admin with `attendance:write` opens the activity at `/admi
     - Anonymous GET: 200, no phone in the HTML, `noindex`.
     - POST/PUT/PATCH/DELETE on the page: 405. Anonymous share API: 401. PASTOR (`attendance:read`): 403.
     - After regenerate: old token 404, new token 200. The public punch API does not contain the token.
-- [ ] Commit, apply the migration to Neon dev, push to `dev`, verify the dev deployment.
+- [x] (2026-12-05) Commit 9af03a1. Applied migration `20261205025224_punch_share_token` to Neon dev (`migrate status`: up to date). Fast-forwarded `dev` c52765b..9af03a1. The Vercel preview deployment for 9af03a1 succeeded.
+- [ ] Verify on dev (curl and e2e). Blocked: the dev alias redirects every path to `vercel.com/sso-api` (Vercel Authentication). The Vercel MCP fails to connect (410), because its auth was cleared on 2026-11-21 at the user's request. There is no Vercel CLI login and no bypass secret. The user needs to choose how to get access.
 - [ ] Production: waiting for the user's decision (see Outcomes).
 
 ## Surprises & Discoveries
@@ -36,6 +37,9 @@ After this change, an admin with `attendance:write` opens the activity at `/admi
 
 - Observation: Next.js 16 answers POST/PUT/PATCH/DELETE on an App Router page with 200 and renders the page. Nothing is written, but the request is not rejected. A POST with a `Next-Action` header got 404.
   Evidence: curl against `next dev` returned 200 for every method on `/punch/shared/<token>` before the middleware rule, and 405 after it.
+
+- Observation: `next start` locally fails NextAuth with `UntrustedHost` (production mode without `AUTH_URL` / `AUTH_TRUST_HOST`). Vercel handles this automatically.
+  Evidence: `/api/auth/csrf` returned 500 and the server log said "UntrustedHost". It worked with `AUTH_TRUST_HOST=true` set only for that command.
 
 - Observation: the machine ran out of disk (161 MB free, then ENOSPC). Docker Desktop's daemon hung and the Playwright browser cache disappeared.
   Evidence: `npx playwright install chromium` failed with ENOSPC; `com.docker.virtualization.log` reported "no space left on device". The user freed space (5.8 GB).
