@@ -21,13 +21,13 @@ Both overviews follow the same pattern: **users as rows, sessions as columns, su
 
 Cell logic:
 
-- **Future session** (sessionDate > now) → `N/A`
+- **Future session** (sessionDate > now) with no attendance records yet → `N/A` (once it has records it is shown like a past session)
 - **Past session, attended** → `✓`
 - **Past session, absent** → `✗`
 
 出席率 column:
 
-- Only shows a percentage when **all sessions are in the past** (no N/A remaining)
+- Only shows a percentage when **every session is past or already has attendance records** (no N/A remaining)
 - Otherwise shows `N/A`
 - Formula: `sessions attended / total sessions`
 
@@ -40,13 +40,13 @@ Cell logic:
 
 Cell logic:
 
-- **Future session** → `N/A`
+- **Future session** with no assignments yet → `N/A` (once it has assignments it is shown like a past session)
 - **Past session, has assignments** → fraction like `2/3` (completed/total)
 - **Past session, no assignments** → `—` (dash, skipped in calculation)
 
 繳交率 column:
 
-- Only shows when **all sessions are in the past** (no N/A remaining)
+- Only shows when **every session is past or already has assignments** (no N/A remaining)
 - Formula: `total completed / total assignments` (only across past sessions that have assignments; sessions with "—" are excluded)
 - Otherwise shows `N/A`
 

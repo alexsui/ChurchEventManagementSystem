@@ -90,9 +90,9 @@ Two functions:
 
 ## 5. Frontend Changes
 
-### Shared pagination component: `src/components/ui/pagination.tsx`
+### Shared pagination component: `src/components/ui/pagination-controls.tsx`
 
-A reusable component that renders page navigation:
+A reusable component (exported as `PaginationControls`) that renders page navigation:
 
 ```
 < Previous  1  2  [3]  4  ...  8  Next >

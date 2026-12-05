@@ -1,7 +1,8 @@
 # Architecture
 
 Church Event Management System — a web application for managing church events,
-registrations, attendance, assignments, teams, and budgets.
+registrations, attendance, assignments, teams, and budgets, plus 打卡 (punch)
+attendance for recurring groups.
 
 Built for a single church with multiple staff roles. The primary user interface
 is in Traditional Chinese (繁體中文).
@@ -53,7 +54,7 @@ and return JSON. Business logic lives in services, never in route handlers.
 ```
 src/
 ├── app/
-│   ├── (public)/              # Public routes (events, login, check-in, profile)
+│   ├── (public)/              # Public routes (events, login, check-in, punch, my registrations, profile completion)
 │   ├── admin/                 # Protected admin pages (events, users, teams, etc.)
 │   ├── api/                   # REST API endpoints
 │   ├── layout.tsx             # Root layout (fonts, providers, toaster)
@@ -75,11 +76,16 @@ src/
 │   ├── auth.config.ts         # Auth config for Edge middleware
 │   ├── authorization.ts       # hasPermission(), assertActive(), permission cache
 │   ├── constants.ts           # Role labels, status labels, categories (Chinese)
+│   ├── excel-export.ts        # Excel exports (event data, punch stats)
+│   ├── export-event-data.ts   # Loads one event's data for the Excel export
 │   ├── formatters.ts          # Date/currency formatting utilities
+│   ├── pagination.ts          # Page/limit parsing and paginated responses
 │   ├── prisma.ts              # Singleton Prisma client
+│   ├── punch-attendance.ts    # Per-date punch status (present/absent/無需出席)
 │   ├── qrcode.ts              # QR code generation
 │   ├── taipei-date.ts         # "YYYY-MM-DD" helpers in Asia/Taipei (client + server)
-│   └── utils.ts               # General utilities (cn, etc.)
+│   ├── utils.ts               # General utilities (cn, etc.)
+│   └── validations.ts         # Zod schemas for custom registration form fields
 │
 ├── middleware.ts              # Profile completion redirect, admin auth gate
 │
@@ -92,6 +98,7 @@ src/
 │   ├── user.service.ts
 │   ├── budget.service.ts
 │   ├── role-permission.service.ts
+│   ├── form-field.service.ts
 │   ├── punch.service.ts
 │   └── *.service.test.ts      # Co-located unit tests
 │
@@ -117,7 +124,10 @@ computed from session dates via `computeEffectiveStatus()` in the event service.
 ### Registration
 
 Users register for events. Auto-waitlist when `maxParticipants` is reached.
-Auto-promote first waitlisted user when a registration is cancelled.
+Auto-promote first waitlisted user when a registration is cancelled. An event
+can define custom registration form fields (`EventFormField`, managed in
+`form-field.service.ts`); answers are stored per registration
+(`EventFormResponse`).
 
 ### Attendance
 
@@ -189,9 +199,13 @@ Team ──┬── TeamDefaultMember
 Event ──┬── EventSession ──┬── Attendance
         │                  ├── Assignment ── AssignmentCompletion
         │                  └── (linked via EventTeam tasks)
-        ├── Registration
+        ├── Registration ── EventFormResponse ── EventFormField
+        ├── EventFormField
         ├── EventTeam
         └── BudgetItem
+
+PunchActivity ── PunchMember (User) ──┬── PunchRecord
+                                      └── PunchExemption
 
 RolePermission (role × module × action → allowed)
 ```
@@ -237,8 +251,9 @@ EventTeamMember).
 
 - **Unit tests** run in Node environment (service/lib tests) or jsdom (React component tests)
 - **Integration tests** match `*.integration.test.ts`, run against a real database
-- **E2E tests** are numbered for execution order (1-auth → 7-checkin-flow),
-  run Chromium with a dev server, sequential (1 worker)
+- **E2E tests** are numbered for execution order (`1-auth.spec.ts`,
+  `2-admin-events.spec.ts`, …), run Chromium with a dev server, sequential
+  (1 worker), and re-seed the database first (local only)
 
 ## Deployment
 

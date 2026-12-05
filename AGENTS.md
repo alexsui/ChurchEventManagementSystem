@@ -38,20 +38,27 @@ Conventions:
 
 - **Service layer**: Business logic lives in `src/services/*.service.ts`. Services throw custom `*ServiceError` classes (e.g., `RegistrationServiceError`).
 - **API routes**: Thin handlers — authenticate, authorize, call service, return JSON. No business logic in routes.
-- **Chinese UI strings**: All labels and display text go in `src/lib/constants.ts`. Components import from there.
+- **Chinese UI strings**: Put new labels and display text in `src/lib/constants.ts` and import them in components. Many existing components still hardcode their strings.
 - **Permissions**: Use `hasPermission(role, module, action)` from `src/lib/authorization.ts`. ADMIN role bypasses all checks.
 
 ## Documentation
 
-Entry points — start here, follow links for details:
+| What                   | Where                                                          |
+| ---------------------- | -------------------------------------------------------------- |
+| Architecture overview  | [`ARCHITECTURE.md`](ARCHITECTURE.md)                           |
+| Docs navigation hub    | [`docs/README.md`](docs/README.md)                             |
+| ExecPlan specification | [`docs/PLANS.md`](docs/PLANS.md)                               |
+| Active execution plans | [`docs/exec-plans/active/`](docs/exec-plans/active/)           |
+| Technical debt         | [`docs/exec-plans/tech-debt.md`](docs/exec-plans/tech-debt.md) |
 
-| What                             | Where                                                                    |
-| -------------------------------- | ------------------------------------------------------------------------ |
-| Architecture overview            | [`ARCHITECTURE.md`](ARCHITECTURE.md)                                     |
-| Docs navigation hub              | [`docs/README.md`](docs/README.md)                                       |
-| Feature status (source of truth) | [`docs/exec-plans/feature-list.json`](docs/exec-plans/feature-list.json) |
-| Session handoff log              | [`docs/exec-plans/agent-progress.md`](docs/exec-plans/agent-progress.md) |
-| Technical debt                   | [`docs/exec-plans/tech-debt.md`](docs/exec-plans/tech-debt.md)           |
+## ExecPlans
+
+When writing complex features or significant refactors, use an ExecPlan (as described in `docs/PLANS.md`) from design to implementation. ExecPlans are living documents — their Progress, Decision Log, and Outcomes sections serve as the handoff mechanism between sessions.
+
+## MCP Servers
+
+- **Vercel**: `https://mcp.vercel.com`. Vercel retired project-scoped MCP URLs (`https://mcp.vercel.com/<team>/<project>`); they return HTTP 410. Pass team `samuels-projects-af36681c` and project `church-event-management-system` explicitly in tool calls. Read operations (list deployments, get logs, get project info) are safe. **Mutating actions (deploy, environment variable changes) require explicit human confirmation before execution.**
+- **Neon**: Database operations. Use for branch management and SQL queries. Do not drop production branches without confirmation.
 
 ## Agent Workflow
 
@@ -62,15 +69,10 @@ Entry points — start here, follow links for details:
 Starting a session:
 
 1. Read `ARCHITECTURE.md` for orientation
-2. Check `feature-list.json` for current feature status
-3. Check `docs/exec-plans/active/` for in-progress plans
+2. Check `docs/exec-plans/active/` for in-progress plans
+3. If continuing work, read the active ExecPlan's Progress section
 
 Ending a session:
 
-1. Append an entry to `agent-progress.md` — follow the template in that file exactly
-2. Update `feature-list.json` — follow the `rules` array in that file. Only set `passes: true` after you have verified the feature end-to-end yourself this session.
-3. Update `tech-debt.md` if new debt was introduced or existing debt resolved
-
-### Quick fixes
-
-Just do the work. Run `npm run test:run` to verify nothing broke. No progress entry or feature-list update needed.
+1. Update the active ExecPlan's Progress section. When the plan is finished, check off its Progress items and move it from `docs/exec-plans/active/` to `docs/exec-plans/completed/`
+2. Update `docs/exec-plans/tech-debt.md` if debt was introduced or resolved

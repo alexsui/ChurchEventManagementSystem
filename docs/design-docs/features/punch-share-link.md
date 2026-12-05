@@ -36,10 +36,11 @@ attendance table on the server on every request.
   API of its own. `src/middleware.ts` answers anything other than GET/HEAD on
   `/punch/shared/*` with 405, so even a request that looks like a server action
   cannot reach the page.
-- **Privacy**: `getPunchSharedStats` selects only titles, dates, names and
-  punch dates from the database, and returns title, date range, rehearsal
-  dates, and per member name, attended, eligible, rate, and a
-  present/absent/not-on-roster mark per date. It never returns phone numbers,
+- **Privacy**: `getPunchSharedStats` selects only titles, dates, names, punch
+  dates and 無需出席 (exemption) dates from the database, and returns title,
+  date range, rehearsal dates, and per member name, attended, eligible, rate,
+  and a present / absent / 無需出席 (－) mark per date, left blank on dates
+  the member is not on the roster. It never returns phone numbers,
   user or record ids, or who made up a punch. Join/leave dates are not returned,
   but blank "not on roster" cells and the eligible count reveal roughly when a
   member joined or left.

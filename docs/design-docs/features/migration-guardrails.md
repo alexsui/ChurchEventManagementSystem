@@ -42,7 +42,7 @@ with two safety layers:
 
 ## 3. Dangerous SQL Detection
 
-The script reads each pending migration's `.sql` file and scans for these patterns:
+Once any migration is pending, the script reads the `.sql` file of every migration directory (not only the pending ones) and scans for these patterns:
 
 | Pattern                          | Risk                          |
 | :------------------------------- | :---------------------------- |
@@ -124,7 +124,7 @@ prisma/safe-migrate.ts
   ├─ Check for pending migrations (prisma migrate status)
   │   └─ No pending migrations → exit 0 (skip)
   │
-  ├─ Read each pending migration's .sql file
+  ├─ Read every migration directory's .sql file
   │   └─ Scan for dangerous patterns
   │       └─ Found + not in reviewed.json → exit 1 (BLOCK build)
   │

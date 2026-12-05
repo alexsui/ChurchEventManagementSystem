@@ -114,7 +114,7 @@ model EventTeamTask {
 新增關聯：
 
 - `eventTeamMembers EventTeamMember[]`
-- `eventTeamTasks EventTeamTask[]`
+- `assignedTasks EventTeamTask[]`
 
 ---
 
@@ -140,16 +140,15 @@ model EventTeamTask {
 
 ### 3.3 組員管理
 
-| Method | Route                                                          | 說明     | 權限        |
-| :----- | :------------------------------------------------------------- | :------- | :---------- |
-| POST   | `/api/events/[eventId]/teams/[eventTeamId]/members`            | 新增組員 | teams:write |
-| DELETE | `/api/events/[eventId]/teams/[eventTeamId]/members/[memberId]` | 移除組員 | teams:write |
+| Method | Route                                                        | 說明     | 權限        |
+| :----- | :----------------------------------------------------------- | :------- | :---------- |
+| POST   | `/api/events/[eventId]/teams/[eventTeamId]/members`          | 新增組員 | teams:write |
+| DELETE | `/api/events/[eventId]/teams/[eventTeamId]/members/[userId]` | 移除組員 | teams:write |
 
 ### 3.4 任務管理
 
 | Method | Route                                                      | 說明     | 權限        |
 | :----- | :--------------------------------------------------------- | :------- | :---------- |
-| GET    | `/api/events/[eventId]/teams/[eventTeamId]/tasks`          | 列出任務 | teams:read  |
 | POST   | `/api/events/[eventId]/teams/[eventTeamId]/tasks`          | 新增任務 | teams:write |
 | PATCH  | `/api/events/[eventId]/teams/[eventTeamId]/tasks/[taskId]` | 更新任務 | teams:write |
 | DELETE | `/api/events/[eventId]/teams/[eventTeamId]/tasks/[taskId]` | 刪除任務 | teams:write |
@@ -158,7 +157,7 @@ model EventTeamTask {
 
 - ADMIN：全部存取
 - 其他角色：依 `RolePermission` 表查詢 `teams` 模組權限
-- TEAM_LEADER / STAFF_MEDIA：API 回應過濾為自己所屬組別（透過 `EventTeamMember` 查詢）
+- API 回應不依角色過濾：有 teams:read 的角色都看到活動的所有組別
 
 ---
 
@@ -166,22 +165,21 @@ model EventTeamTask {
 
 單一服務檔案 `team.service.ts`：
 
-| 方法                                             | 說明                                       |
-| :----------------------------------------------- | :----------------------------------------- |
-| `getTeamTemplates()`                             | 取得所有全域範本                           |
-| `createTeamTemplate(name)`                       | 新增範本                                   |
-| `updateTeamTemplate(id, name)`                   | 更新範本名稱                               |
-| `deleteTeamTemplate(id)`                         | 刪除範本                                   |
-| `getEventTeams(eventId, userId?, role?)`         | 取得活動組別（含成員和任務），支援組長過濾 |
-| `createEventTeam(eventId, teamId?, customName?)` | 新增活動組別                               |
-| `updateEventTeam(eventTeamId, data)`             | 更新組別（SOP 連結等）                     |
-| `deleteEventTeam(eventTeamId)`                   | 刪除活動組別                               |
-| `addMember(eventTeamId, userId, role?)`          | 新增組員                                   |
-| `removeMember(eventTeamId, userId)`              | 移除組員                                   |
-| `getEventTeamTasks(eventTeamId)`                 | 取得任務列表                               |
-| `createTask(eventTeamId, title, assigneeId?)`    | 新增任務                                   |
-| `updateTask(taskId, data)`                       | 更新任務（狀態/指派）                      |
-| `deleteTask(taskId)`                             | 刪除任務                                   |
+| 方法                                                                       | 說明                         |
+| :------------------------------------------------------------------------- | :--------------------------- |
+| `getTeamTemplates()`                                                       | 取得所有全域範本             |
+| `createTeamTemplate(name)`                                                 | 新增範本                     |
+| `updateTeamTemplate(id, name)`                                             | 更新範本名稱                 |
+| `deleteTeamTemplate(id)`                                                   | 刪除範本                     |
+| `getEventTeams(eventId)`                                                   | 取得活動組別（含成員和任務） |
+| `createEventTeam(eventId, { teamId?, customName? })`                       | 新增活動組別                 |
+| `updateEventTeam(eventTeamId, eventId, data)`                              | 更新組別（SOP 連結等）       |
+| `deleteEventTeam(eventTeamId, eventId)`                                    | 刪除活動組別                 |
+| `addEventTeamMember(eventTeamId, eventId, userId, role?)`                  | 新增組員                     |
+| `removeEventTeamMember(eventTeamId, eventId, userId)`                      | 移除組員                     |
+| `createEventTeamTask(eventTeamId, eventId, title, assigneeId?, deadline?)` | 新增任務                     |
+| `updateEventTeamTask(taskId, eventTeamId, eventId, data)`                  | 更新任務（狀態/指派）        |
+| `deleteEventTeamTask(taskId, eventTeamId, eventId)`                        | 刪除任務                     |
 
 ---
 
@@ -217,7 +215,7 @@ model EventTeamTask {
 ### 5.3 權限控制
 
 - 根據 `useAdminPermissions` context 決定顯示/隱藏操作按鈕
-- TEAM_LEADER/STAFF_MEDIA 只看到自己所屬的組別
+- 不依角色過濾組別：有 teams:read 的角色都看到所有組別
 - 無 teams:write 權限時隱藏所有編輯操作
 
 ---

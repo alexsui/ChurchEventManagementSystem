@@ -135,17 +135,11 @@ The "budget" module is already reserved in `src/lib/authorization.ts`.
 **Integration points:**
 
 - Add "budget" to `MODULES` array in roles permission page (`src/app/admin/users/roles/page.tsx`)
-- Add nav item to admin layout (`src/app/admin/layout.tsx`)
+- No sidebar nav item in admin layout (`src/app/admin/layout.tsx`); budget is reached through the 預算 tab on the event detail page (`/admin/events/[eventId]`)
 - Seed default permissions for STAFF_GENERAL and STAFF_FINANCE
 
 ---
 
 ## 7. Navigation
 
-Add to admin layout `navItems` array:
-
-```typescript
-{ href: "/admin/budget", label: "預算管理", icon: Wallet, module: "budget" }
-```
-
-Icon: `Wallet` from lucide-react. Position: after "作業管理", before "使用者管理".
+No entry in the admin layout `navItems` sidebar. Budget is reached through the 預算 tab on the event detail page (`/admin/events/[eventId]`).

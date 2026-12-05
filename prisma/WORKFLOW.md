@@ -16,6 +16,20 @@ This project uses two connection URLs:
 npx prisma migrate dev --name <change_name>
 ```
 
+`migrate dev` refuses to run in a non-interactive shell (such as a coding agent's). There, write
+the SQL with `prisma migrate diff` and apply it with `migrate deploy`:
+
+```bash
+git show HEAD:prisma/schema.prisma > /tmp/prev-schema.prisma
+mkdir prisma/migrations/<YYYYMMDDHHMMSS>_<change_name>
+npx prisma migrate diff --from-schema /tmp/prev-schema.prisma --to-schema prisma/schema.prisma \
+  --script > prisma/migrations/<YYYYMMDDHHMMSS>_<change_name>/migration.sql
+npx prisma migrate deploy
+npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script
+```
+
+The last command should print "This is an empty migration."
+
 3. Seed local data only when needed:
 
 ```bash
@@ -43,7 +57,13 @@ Vercel build command:
 if [ "$VERCEL_ENV" = "production" ]; then npx tsx prisma/safe-migrate.ts; fi && npm run build
 ```
 
-Preview and development deploys skip migrations entirely.
+Preview and development deploys skip migrations entirely. The `dev` deployment uses its own
+Neon branch, so apply new migrations to it by hand **before** pushing to `dev`; new code that
+queries a table the dev database lacks fails there:
+
+```bash
+DIRECT_URL="<Neon dev direct URL>" DATABASE_URL="<Neon dev direct URL>" npx prisma migrate deploy
+```
 
 ### If a migration is blocked
 
@@ -74,9 +94,9 @@ npx tsx prisma/safe-migrate.ts --check-only
 - The 3 most recent are kept; older ones are auto-deleted
 - If a migration fails, the backup branch is preserved for restore via Neon dashboard
 - Backup branches are created **without a compute** (storage only), so they never count against the
-  project's compute endpoint limit. Before 2026-12-05 each backup also got a read-only compute,
-  and the production build failed with `endpoints limit exceeded`. To inspect a backup, add a
-  compute to it in the Neon console (or restore from it directly)
+  project's compute endpoint limit; a backup that asks for a compute fails the production build with
+  `endpoints limit exceeded` once the limit is reached. To inspect a backup, add a compute to it in
+  the Neon console (or restore from it directly)
 - Requires `NEON_API_KEY`, `NEON_PROJECT_ID`, and `NEON_BRANCH_ID` env vars (set in Vercel, Production only)
 
 ### Infrastructure
