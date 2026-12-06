@@ -35,11 +35,21 @@ async function fillLogin(page: Page, email: string) {
   await page.getByRole("button", { name: "登入", exact: true }).click();
 }
 
+/** A fresh browser page logged in as a seeded user. */
+async function loginAs(browser: Browser, email: string): Promise<Page> {
+  const page = await anonymousPage(browser);
+  await page.goto("/login");
+  await fillLogin(page, email);
+  await page.waitForURL((url) => !url.pathname.startsWith("/login"));
+  return page;
+}
+
 test.describe("打卡 (punch) activity", () => {
   test.describe.configure({ mode: "serial" });
 
   let activityId: string;
   let shareUrl: string;
+  let otherActivityId: string;
 
   test("admin creates an activity → detail page shows QR code", async ({ page }) => {
     await page.goto("/admin/punch");
@@ -447,5 +457,135 @@ test.describe("打卡 (punch) activity", () => {
     const exemptionId = member.exemptions[0].id;
     expect((await reader.request.delete(`${api}/${exemptionId}`)).status()).toBe(403);
     await reader.context().close();
+  });
+
+  // 黃美玲 is a seeded 一般會員 (MEMBER) with no module permissions
+  test("admin adds 黃美玲 as a manager of the activity", async ({ page }) => {
+    await page.goto(`/admin/punch/${activityId}`);
+    await page.getByRole("button", { name: "管理者" }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("尚無管理者");
+
+    await dialog.getByLabel("搜尋使用者").fill("黃美玲");
+    await dialog.getByRole("button", { name: "加入 黃美玲" }).click();
+    await expect(page.getByText("已加入管理者")).toBeVisible({ timeout: 5000 });
+    await expect(dialog.getByRole("listitem").filter({ hasText: "黃美玲" })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "加入 黃美玲" })).toHaveCount(0);
+  });
+
+  test("a manager sees only their activity and keeps its punch records", async ({
+    page,
+    browser,
+  }) => {
+    const other = await page.request.post("/api/punch-activities", {
+      data: { title: "E2E 其他打卡活動", startDate: shift(-30), endDate: shift(30) },
+    });
+    expect(other.status()).toBe(201);
+    otherActivityId = (await other.json()).id;
+
+    const manager = await loginAs(browser, "meiling@example.com");
+    await manager.goto("/events");
+    await expect(manager.getByRole("link", { name: "管理後台" }).first()).toBeVisible();
+
+    // The only admin page she gets is 打卡管理, and it lists only her activity
+    await manager.goto("/admin/events");
+    await manager.waitForURL(/\/admin\/punch$/);
+    await expect(manager.getByRole("row").filter({ hasText: TITLE })).toBeVisible();
+    await expect(manager.getByText("E2E 其他打卡活動")).toHaveCount(0);
+    await expect(manager.getByRole("button", { name: "新增打卡活動" })).toHaveCount(0);
+
+    await manager.goto(`/admin/punch/${activityId}`);
+    await expect(manager.getByRole("heading", { name: TITLE })).toBeVisible();
+    for (const name of ["管理者", "編輯", "刪除", "新增成員"]) {
+      await expect(manager.getByRole("button", { name, exact: true })).toHaveCount(0);
+    }
+    await expect(manager.getByRole("button", { name: `刪除 ${shift(-2)}` })).toHaveCount(0);
+
+    // 補打卡, 無需出席, 還原, and deleting a punch
+    const dialog = await makeUp(manager, "劉大華", shift(-3));
+    const madeUp = dialog
+      .getByRole("listitem")
+      .filter({ hasText: formatDateOnlyWithWeekday(shift(-3)) });
+    await expect(madeUp).toContainText("黃美玲");
+
+    const missed = dialog
+      .getByRole("listitem")
+      .filter({ hasText: formatDateOnlyWithWeekday(shift(-1)) });
+    await missed.getByRole("button", { name: `無需出席 ${shift(-1)}` }).click();
+    await expect(manager.getByText("已標記無需出席")).toBeVisible({ timeout: 5000 });
+    await missed.getByRole("button", { name: `還原 ${shift(-1)}` }).click();
+    await expect(manager.getByText("已還原")).toBeVisible({ timeout: 5000 });
+    await expect(missed).toContainText("缺席");
+
+    await madeUp.getByRole("button", { name: `刪除 ${shift(-3)} 的打卡` }).click();
+    await manager.getByRole("button", { name: "確定刪除" }).click();
+    await expect(manager.getByText("已刪除", { exact: true })).toBeVisible({ timeout: 5000 });
+    await expect(madeUp).toHaveCount(0);
+    await manager.context().close();
+  });
+
+  test("a manager cannot change the roster, the activity, or other activities", async ({
+    browser,
+  }) => {
+    const manager = await loginAs(browser, "meiling@example.com");
+    const api = `/api/punch-activities/${activityId}`;
+    const detail = await (await manager.request.get(api)).json();
+    expect(detail.canManageRecords).toBe(true);
+    const member = detail.members.find((m: { name: string }) => m.name === "劉大華");
+    const managerUserId = detail.managers[0].userId;
+
+    const list = await (await manager.request.get("/api/punch-activities")).json();
+    expect(list.map((a: { id: string }) => a.id)).toEqual([activityId]);
+
+    const activity = { title: "x", startDate: shift(-30), endDate: shift(30) };
+    const forbidden: [string, Promise<{ status(): number }>][] = [
+      ["create activity", manager.request.post("/api/punch-activities", { data: activity })],
+      ["edit activity", manager.request.patch(api, { data: activity })],
+      ["delete activity", manager.request.delete(api)],
+      ["add member", manager.request.post(`${api}/members`, { data: { userId: managerUserId } })],
+      ["edit member", manager.request.patch(`${api}/members/${member.memberId}`, { data: {} })],
+      ["remove member", manager.request.delete(`${api}/members/${member.memberId}`)],
+      ["delete a date", manager.request.delete(`${api}/dates/${shift(-2)}`)],
+      ["share link", manager.request.post(`${api}/share`)],
+      ["add manager", manager.request.post(`${api}/managers`, { data: { userId: member.userId } })],
+      ["remove manager", manager.request.delete(`${api}/managers/${managerUserId}`)],
+      ["other activity", manager.request.get(`/api/punch-activities/${otherActivityId}`)],
+      [
+        "other activity 補打卡",
+        manager.request.post(`/api/punch-activities/${otherActivityId}/members/x/records`, {
+          data: { date: shift(-1) },
+        }),
+      ],
+    ];
+    for (const [label, request] of forbidden) {
+      expect((await request).status(), label).toBe(403);
+    }
+
+    // Another activity's page says it cannot be found instead of loading forever
+    await manager.goto(`/admin/punch/${otherActivityId}`);
+    await expect(manager.getByText("找不到此打卡活動")).toBeVisible();
+    await manager.context().close();
+
+    // A user with only attendance:read can view but not keep records
+    const reader = await loginAs(browser, "pastor@church.org");
+    expect((await (await reader.request.get(api)).json()).canManageRecords).toBe(false);
+    await reader.context().close();
+  });
+
+  test("removing the manager takes the access away", async ({ page, browser }) => {
+    await page.goto(`/admin/punch/${activityId}`);
+    await page.getByRole("button", { name: "管理者" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "移除 黃美玲" }).click();
+    await expect(page.getByText("已移除管理者")).toBeVisible({ timeout: 5000 });
+    await expect(dialog).toContainText("尚無管理者");
+
+    const manager = await loginAs(browser, "meiling@example.com");
+    const api = `/api/punch-activities/${activityId}`;
+    expect((await manager.request.get(api)).status()).toBe(403);
+    expect((await manager.request.get("/api/punch-activities")).status()).toBe(403);
+    await manager.goto("/admin/punch");
+    await manager.waitForURL(/\/events$/);
+    await manager.context().close();
   });
 });

@@ -153,7 +153,12 @@ the member's expected rehearsals unless they punched anyway. The per-date rule
 lives in `src/lib/punch-attendance.ts`. Stats export to Excel. Admins can also
 generate a public read-only stats link (`/punch/shared/[token]`, token in
 `PunchActivity.shareToken`); regenerating replaces the token, and the page shows
-names and attendance only, with no login.
+names and attendance only, with no login. An activity can have managers
+(`PunchActivityManager`), added by `attendance:write`. A manager keeps their role
+and, for that activity only, can view it, make up and delete punches, and mark
+無需出席. Roster, activity settings, share links and managers stay with
+`attendance:write`. Routes check this with `authorizePunchActivity` in
+`src/app/api/punch-activities/shared.ts`.
 
 ### Assignments
 
@@ -204,8 +209,9 @@ Event ──┬── EventSession ──┬── Attendance
         ├── EventTeam
         └── BudgetItem
 
-PunchActivity ── PunchMember (User) ──┬── PunchRecord
-                                      └── PunchExemption
+PunchActivity ─┬── PunchMember (User) ──┬── PunchRecord
+               │                        └── PunchExemption
+               └── PunchActivityManager (User)
 
 RolePermission (role × module × action → allowed)
 ```

@@ -128,8 +128,15 @@ async function requireActivity(activityId: string) {
   return activity;
 }
 
-export async function listPunchActivities() {
+/**
+ * All activities, or only the ones `managedBy` is a manager of. An empty `managedBy` lists
+ * nothing rather than everything.
+ */
+export async function listPunchActivities(options: { managedBy?: string } = {}) {
+  const scoped = "managedBy" in options;
+  if (scoped && !options.managedBy) return [];
   const activities = await prisma.punchActivity.findMany({
+    where: scoped ? { managers: { some: { userId: options.managedBy } } } : undefined,
     orderBy: { startDate: "desc" },
     include: { _count: { select: { members: true } } },
   });
@@ -192,6 +199,10 @@ export async function getPunchActivityDetail(activityId: string) {
           },
         },
       },
+      managers: {
+        orderBy: { createdAt: "asc" },
+        select: { userId: true, user: { select: { name: true } } },
+      },
     },
   });
   if (!activity) {
@@ -246,6 +257,7 @@ export async function getPunchActivityDetail(activityId: string) {
     shareToken: activity.shareToken,
     dates: dates.map((date) => ({ date, count: countByDate.get(date)! })),
     members,
+    managers: activity.managers.map((m) => ({ userId: m.userId, name: m.user.name })),
   };
 }
 
@@ -513,6 +525,55 @@ export async function deletePunchExemption(
   const result = await prisma.punchExemption.deleteMany({ where: { id: exemptionId, memberId } });
   if (result.count === 0) {
     throw new PunchServiceError("Exemption not found", "EXEMPTION_NOT_FOUND");
+  }
+}
+
+// ==================== Managers ====================
+
+/** Whether the user manages this activity (補打卡, deleting punch records, 無需出席). */
+export async function isPunchActivityManager(activityId: string, userId: string) {
+  if (!userId) return false;
+  const manager = await prisma.punchActivityManager.findUnique({
+    where: { activityId_userId: { activityId, userId } },
+    select: { id: true },
+  });
+  return manager !== null;
+}
+
+/** Whether the user manages any activity, which gives them the 打卡管理 admin page. */
+export async function managesAnyPunchActivity(userId: string) {
+  // Without this, Prisma would drop an undefined filter and match any manager row
+  if (!userId) return false;
+  const manager = await prisma.punchActivityManager.findFirst({
+    where: { userId },
+    select: { id: true },
+  });
+  return manager !== null;
+}
+
+export async function addPunchManager(activityId: string, userId: string) {
+  await requireActivity(activityId);
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { name: true } });
+  if (!user) {
+    throw new PunchServiceError("User not found", "USER_NOT_FOUND");
+  }
+
+  try {
+    await prisma.punchActivityManager.create({ data: { activityId, userId } });
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      throw new PunchServiceError("User is already a manager", "ALREADY_MANAGER");
+    }
+    throw error;
+  }
+  return { userId, name: user.name };
+}
+
+export async function removePunchManager(activityId: string, userId: string) {
+  await requireActivity(activityId);
+  const result = await prisma.punchActivityManager.deleteMany({ where: { activityId, userId } });
+  if (result.count === 0) {
+    throw new PunchServiceError("Manager not found", "MANAGER_NOT_FOUND");
   }
 }
 

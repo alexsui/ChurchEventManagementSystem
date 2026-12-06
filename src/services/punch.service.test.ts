@@ -25,6 +25,12 @@ const mockPrisma = vi.hoisted(() => ({
     create: vi.fn(),
     deleteMany: vi.fn(),
   },
+  punchActivityManager: {
+    findUnique: vi.fn(),
+    findFirst: vi.fn(),
+    create: vi.fn(),
+    deleteMany: vi.fn(),
+  },
   user: {
     findUnique: vi.fn(),
   },
@@ -67,6 +73,11 @@ import {
   getPunchSharedStats,
   exemptPunchDate,
   deletePunchExemption,
+  listPunchActivities,
+  isPunchActivityManager,
+  managesAnyPunchActivity,
+  addPunchManager,
+  removePunchManager,
   PunchServiceError,
 } from "./punch.service";
 
@@ -323,6 +334,7 @@ describe("punch.service", () => {
     it("derives rehearsal dates from records and computes per-member stats", async () => {
       mockPrisma.punchActivity.findUnique.mockResolvedValue({
         ...activity,
+        managers: [],
         shareToken: "admin-sees-token",
         members: [
           {
@@ -373,6 +385,7 @@ describe("punch.service", () => {
       const punchedAt = new Date("2027-01-05T11:00:00.000Z");
       mockPrisma.punchActivity.findUnique.mockResolvedValue({
         ...activity,
+        managers: [],
         members: [
           {
             id: "m1",
@@ -403,6 +416,7 @@ describe("punch.service", () => {
       const punchedAt = new Date("2027-01-05T11:00:00.000Z");
       mockPrisma.punchActivity.findUnique.mockResolvedValue({
         ...activity,
+        managers: [],
         members: [
           {
             id: "m1",
@@ -440,6 +454,144 @@ describe("punch.service", () => {
         { id: "e1", date: "2027-01-12", createdBy: { name: "Grace" } },
       ]);
       expect(detail.members[1]).toMatchObject({ attended: 1, eligible: 2, rate: 0.5 });
+    });
+  });
+
+  describe("getPunchActivityDetail managers", () => {
+    it("lists the activity's managers with their names", async () => {
+      mockPrisma.punchActivity.findUnique.mockResolvedValue({
+        ...activity,
+        members: [],
+        managers: [{ userId: "u9", user: { name: "世宏" } }],
+      });
+
+      const detail = await getPunchActivityDetail("act-1");
+
+      expect(detail.managers).toEqual([{ userId: "u9", name: "世宏" }]);
+    });
+  });
+
+  describe("listPunchActivities", () => {
+    it("lists every activity by default", async () => {
+      mockPrisma.punchActivity.findMany.mockResolvedValue([
+        { ...activity, _count: { members: 3 } },
+      ]);
+
+      const list = await listPunchActivities();
+
+      expect(mockPrisma.punchActivity.findMany.mock.calls[0][0].where).toBeUndefined();
+      expect(list).toEqual([
+        {
+          id: "act-1",
+          title: "2027 敬拜團團練",
+          startDate: "2027-01-01",
+          endDate: "2027-12-31",
+          memberCount: 3,
+        },
+      ]);
+    });
+
+    it("lists nothing for an empty user id instead of every activity", async () => {
+      expect(await listPunchActivities({ managedBy: "" })).toEqual([]);
+      expect(await listPunchActivities({ managedBy: undefined })).toEqual([]);
+      expect(mockPrisma.punchActivity.findMany).not.toHaveBeenCalled();
+    });
+
+    it("lists only the activities the user manages", async () => {
+      mockPrisma.punchActivity.findMany.mockResolvedValue([]);
+
+      await listPunchActivities({ managedBy: "u9" });
+
+      expect(mockPrisma.punchActivity.findMany.mock.calls[0][0].where).toEqual({
+        managers: { some: { userId: "u9" } },
+      });
+    });
+  });
+
+  describe("isPunchActivityManager / managesAnyPunchActivity", () => {
+    it("is true only for a manager of that activity", async () => {
+      mockPrisma.punchActivityManager.findUnique.mockResolvedValueOnce({ id: "pm1" });
+      expect(await isPunchActivityManager("act-1", "u9")).toBe(true);
+      expect(mockPrisma.punchActivityManager.findUnique.mock.calls[0][0].where).toEqual({
+        activityId_userId: { activityId: "act-1", userId: "u9" },
+      });
+
+      mockPrisma.punchActivityManager.findUnique.mockResolvedValueOnce(null);
+      expect(await isPunchActivityManager("act-2", "u9")).toBe(false);
+    });
+
+    it("tells whether the user manages any activity", async () => {
+      mockPrisma.punchActivityManager.findFirst.mockResolvedValueOnce({ id: "pm1" });
+      expect(await managesAnyPunchActivity("u9")).toBe(true);
+      expect(mockPrisma.punchActivityManager.findFirst.mock.calls[0][0].where).toEqual({
+        userId: "u9",
+      });
+
+      mockPrisma.punchActivityManager.findFirst.mockResolvedValueOnce(null);
+      expect(await managesAnyPunchActivity("u1")).toBe(false);
+    });
+
+    it("is false for an empty user id without querying", async () => {
+      expect(await isPunchActivityManager("act-1", "")).toBe(false);
+      expect(await managesAnyPunchActivity("")).toBe(false);
+      expect(mockPrisma.punchActivityManager.findUnique).not.toHaveBeenCalled();
+      expect(mockPrisma.punchActivityManager.findFirst).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("addPunchManager", () => {
+    it("throws NOT_FOUND when the activity does not exist", async () => {
+      mockPrisma.punchActivity.findUnique.mockResolvedValue(null);
+      await expectCode(addPunchManager("missing", "u9"), "NOT_FOUND");
+    });
+
+    it("throws USER_NOT_FOUND when the user does not exist", async () => {
+      mockPrisma.punchActivity.findUnique.mockResolvedValue(activity);
+      mockPrisma.user.findUnique.mockResolvedValue(null);
+      await expectCode(addPunchManager("act-1", "ghost"), "USER_NOT_FOUND");
+      expect(mockPrisma.punchActivityManager.create).not.toHaveBeenCalled();
+    });
+
+    it("throws ALREADY_MANAGER on a duplicate", async () => {
+      mockPrisma.punchActivity.findUnique.mockResolvedValue(activity);
+      mockPrisma.user.findUnique.mockResolvedValue({ name: "世宏" });
+      mockPrisma.punchActivityManager.create.mockRejectedValue(prismaUniqueError());
+      await expectCode(addPunchManager("act-1", "u9"), "ALREADY_MANAGER");
+    });
+
+    it("adds the manager and returns their name", async () => {
+      mockPrisma.punchActivity.findUnique.mockResolvedValue(activity);
+      mockPrisma.user.findUnique.mockResolvedValue({ name: "世宏" });
+      mockPrisma.punchActivityManager.create.mockResolvedValue({ id: "pm1" });
+
+      expect(await addPunchManager("act-1", "u9")).toEqual({ userId: "u9", name: "世宏" });
+      expect(mockPrisma.punchActivityManager.create).toHaveBeenCalledWith({
+        data: { activityId: "act-1", userId: "u9" },
+      });
+    });
+  });
+
+  describe("removePunchManager", () => {
+    it("throws NOT_FOUND when the activity does not exist", async () => {
+      mockPrisma.punchActivity.findUnique.mockResolvedValue(null);
+      await expectCode(removePunchManager("missing", "u9"), "NOT_FOUND");
+    });
+
+    it("throws MANAGER_NOT_FOUND when the user is not a manager", async () => {
+      mockPrisma.punchActivity.findUnique.mockResolvedValue(activity);
+      mockPrisma.punchActivityManager.deleteMany.mockResolvedValue({ count: 0 });
+      await expectCode(removePunchManager("act-1", "u1"), "MANAGER_NOT_FOUND");
+    });
+
+    it("removes only that activity's manager row", async () => {
+      mockPrisma.punchActivity.findUnique.mockResolvedValue(activity);
+      mockPrisma.punchActivityManager.deleteMany.mockResolvedValue({ count: 1 });
+
+      await removePunchManager("act-1", "u9");
+
+      expect(mockPrisma.punchActivityManager.deleteMany).toHaveBeenCalledWith({
+        where: { activityId: "act-1", userId: "u9" },
+      });
     });
   });
 

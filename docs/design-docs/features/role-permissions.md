@@ -111,10 +111,14 @@ Update admin layout (`src/app/admin/layout.tsx`):
 | 活動管理     | `events:read`, or `read` on any of `registrations` / `attendance` / `assignments` / `budget` |
 | 使用者管理   | ADMIN only                                                                                   |
 | 組別管理     | `teams:read`                                                                                 |
-| 打卡管理     | `attendance:read`                                                                            |
+| 打卡管理     | `attendance:read`, or manager of any punch activity (`punchManager`)                         |
 | QR Code 分享 | same as 活動管理                                                                             |
 
 Real enforcement remains at API level (403 on unauthorized API calls).
+
+Punch activity managers are the one per-resource exception to the role matrix. A
+manager of a 打卡 activity gets that activity's records without any `attendance`
+permission. See [punch-managers.md](punch-managers.md).
 
 ### 6. Public Navigation Bar
 

@@ -37,7 +37,8 @@ export function PublicNavbar() {
         const hasAny = Object.entries(perms).some(
           ([mod, val]) => !ADMIN_ONLY_MODULES.includes(mod) && (val as { read: boolean }).read
         );
-        setHasAdminAccess(hasAny);
+        // A 打卡 activity manager can reach 打卡管理 without any module permission
+        setHasAdminAccess(hasAny || data.punchManager === true);
       })
       .catch(() => setHasAdminAccess(false));
   }, [isLoggedIn]);
