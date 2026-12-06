@@ -4,7 +4,7 @@
 | :------ | :------------------------------------------------------------- |
 | Version | v1.0                                                           |
 | Date    | 2026-12-06                                                     |
-| Status  | Implemented, not yet deployed                                  |
+| Status  | In production (2026-12-06)                                     |
 | Scope   | Letting a team leader keep one punch (打卡) activity's records |
 
 ---

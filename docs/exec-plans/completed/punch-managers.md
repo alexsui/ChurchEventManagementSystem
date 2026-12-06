@@ -19,7 +19,10 @@ After this change, a user with `attendance:write` opens an activity on `/admin/p
 - [x] (2026-12-06) Subagent review: no critical or important findings. Fixed: an empty user id now lists or matches nothing (it could have matched every activity); the activity page shows 找不到此打卡活動 on 403 instead of loading forever; `authorizePunchActivity` has unit tests (`src/app/api/punch-activities/shared.test.ts`). Not changed: a removed manager who copied the share link keeps it until it is regenerated (same as any former reader); a manager on the roster can make up or excuse their own dates (same as `attendance:write`; the actor is recorded).
 - [x] (2026-12-06) Unit: 305 passed. `tsc` clean. ESLint clean on changed files. `npm run build` OK. `npx tsx prisma/safe-migrate.ts --check-only`: all migrations pass. Punch e2e: 24 passed (4 new). Full e2e before the review fixes: 70 passed, 3 failed (the known `1-auth` and `3-public-event` ×2).
 - [x] (2026-12-06) Docs: `docs/design-docs/features/punch-managers.md`, ARCHITECTURE Punch section and data model, role-permissions sidebar table, design-docs index.
-- [ ] Rollout (needs the user's go-ahead): migrate the Neon dev branch by hand, push `dev`, smoke test, then merge to `main` (production migrates in its build). Then move this plan to completed.
+- [x] (2026-12-06) Rollout, at the user's request:
+  - Applied the migration to the Neon dev branch by hand, then fast-forwarded `dev` to 0934060. The Vercel dev build succeeded (GitHub commit status). No UI smoke test on dev: the Vercel MCP was disconnected, so there was no way to get a share link past Vercel SSO.
+  - Merged `dev` into `main` as 8720946 (no-ff). The production build succeeded; `safe-migrate.ts` runs inside it, so the migration was applied. The backup branch name was not checked, because no Vercel or Neon tool was available.
+  - Production checks: `/events` 200. Anonymous GET of the activity list and detail, POST and DELETE on the managers routes, and POST on records all returned 401; the new routes exist, since a missing route would return 404.
 
 ## Surprises & Discoveries
 
@@ -35,7 +38,12 @@ After this change, a user with `attendance:write` opens an activity on `/admin/p
 
 ## Outcomes & Retrospective
 
-(to be written at completion)
+The feature is live in production, and 世宏 can now be added as a manager of the worship team activity. A manager is scoped to one activity, with no role change. The server decides access (`authorizePunchActivity`, `canManageRecords`). Unit tests cover the guard and the service; four e2e tests drive a 一般會員 manager through the allowed actions and the refused ones.
+
+Left for later:
+
+- Whether a manager on the roster should be blocked from changing their own dates.
+- Whether removing a manager should also regenerate the share link.
 
 ## Context and Orientation
 
