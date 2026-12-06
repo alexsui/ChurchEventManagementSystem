@@ -134,6 +134,19 @@ export const punchExemptLabels = {
   restored: "已還原",
 };
 
+// Per-activity managers: 補打卡, deleting punch records, and 無需出席 for one activity only
+export const punchManagerLabels = {
+  managers: "管理者",
+  search: "搜尋使用者",
+  add: "加入",
+  remove: "移除",
+  added: "已加入管理者",
+  removed: "已移除管理者",
+  none: "尚無管理者",
+  noResults: "找不到符合的使用者",
+  done: "完成",
+};
+
 // Admin error messages, keyed by API error code
 export const punchErrorMessages: Record<string, string> = {
   INVALID_INPUT: "資料有誤，請檢查名稱與日期",
@@ -149,4 +162,6 @@ export const punchErrorMessages: Record<string, string> = {
   RECORD_NOT_FOUND: "找不到這筆打卡紀錄",
   ALREADY_EXEMPT: "這天已標記無需出席",
   EXEMPTION_NOT_FOUND: "找不到這筆無需出席紀錄",
+  ALREADY_MANAGER: "此人已是管理者",
+  MANAGER_NOT_FOUND: "找不到此管理者",
 };

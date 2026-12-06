@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { getPermissionsForRole } from "@/services/role-permission.service";
+import { managesAnyPunchActivity } from "@/services/punch.service";
 
 /**
  * GET /api/me/permissions
@@ -10,7 +11,10 @@ import { getPermissionsForRole } from "@/services/role-permission.service";
  *
  * Response:
  *   { isAdmin: true } for ADMIN role
- *   { isAdmin: false, permissions: { events: { read: true, write: false }, ... } }
+ *   { isAdmin: false, permissions: { events: { read: true, write: false }, ... }, punchManager }
+ *
+ * punchManager: the user manages at least one 打卡 activity, so they get the 打卡管理 page
+ * for those activities even without attendance permissions.
  */
 export async function GET() {
   const session = await auth();
@@ -25,8 +29,11 @@ export async function GET() {
   }
 
   try {
-    const permissions = await getPermissionsForRole(role);
-    return NextResponse.json({ isAdmin: false, permissions: permissions ?? {} });
+    const [permissions, punchManager] = await Promise.all([
+      getPermissionsForRole(role),
+      managesAnyPunchActivity(session.user.id),
+    ]);
+    return NextResponse.json({ isAdmin: false, permissions: permissions ?? {}, punchManager });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Internal server error";
     return NextResponse.json({ error: message }, { status: 500 });

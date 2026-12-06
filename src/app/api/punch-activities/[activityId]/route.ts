@@ -4,18 +4,27 @@ import {
   updatePunchActivity,
   deletePunchActivity,
 } from "@/services/punch.service";
-import { authorizeAttendance, punchErrorResponse, readJson } from "../shared";
+import {
+  authorizeAttendance,
+  authorizePunchActivity,
+  punchErrorResponse,
+  readJson,
+} from "../shared";
 
 type Params = { params: Promise<{ activityId: string }> };
 
-/** GET /api/punch-activities/[activityId] — activity, rehearsal dates, member stats. */
+/**
+ * GET /api/punch-activities/[activityId] — activity, rehearsal dates, member stats
+ * (attendance:read or a manager of the activity). canManageRecords: the viewer may do
+ * 補打卡, delete punch records, and mark 無需出席.
+ */
 export async function GET(_request: Request, { params }: Params) {
-  const { response } = await authorizeAttendance("read");
+  const { activityId } = await params;
+  const { canManageRecords, response } = await authorizePunchActivity(activityId, "read");
   if (response) return response;
 
-  const { activityId } = await params;
   try {
-    return NextResponse.json(await getPunchActivityDetail(activityId));
+    return NextResponse.json({ ...(await getPunchActivityDetail(activityId)), canManageRecords });
   } catch (error) {
     return punchErrorResponse(error);
   }

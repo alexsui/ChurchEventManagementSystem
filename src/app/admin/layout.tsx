@@ -34,6 +34,8 @@ type RolePermissions = Record<string, { read: boolean; write: boolean }>;
 function useRolePermissions(role?: string) {
   const [permissions, setPermissions] = useState<RolePermissions | null>(null);
   const [isAdmin, setIsAdmin] = useState(role === "ADMIN");
+  // Manages at least one 打卡 activity: 打卡管理 shows even without attendance:read
+  const [punchManager, setPunchManager] = useState(false);
   const [loaded, setLoaded] = useState(!role);
 
   useEffect(() => {
@@ -46,6 +48,7 @@ function useRolePermissions(role?: string) {
           setIsAdmin(true);
         } else {
           setPermissions(data.permissions ?? null);
+          setPunchManager(data.punchManager === true);
         }
       })
       .catch(() => {})
@@ -58,6 +61,7 @@ function useRolePermissions(role?: string) {
     if (isAdmin) return true;
     if (item.adminOnly) return false;
     if (!permissions) return false;
+    if (item.href === "/admin/punch" && punchManager) return true;
     if (item.module === "events") {
       // Show events nav if user has events:read OR any sub-module read
       return permissions.events?.read || eventSubModules.some((m) => permissions[m]?.read);

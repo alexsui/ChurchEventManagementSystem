@@ -1,14 +1,28 @@
 import { NextResponse } from "next/server";
+import { auth } from "@/lib/auth";
+import { hasPermission } from "@/lib/authorization";
 import { listPunchActivities, createPunchActivity } from "@/services/punch.service";
 import { authorizeAttendance, punchErrorResponse, readJson } from "./shared";
 
-/** GET /api/punch-activities — list punch activities (attendance:read). */
+/**
+ * GET /api/punch-activities — every activity with attendance:read, otherwise the ones the
+ * user manages. 403 when the user has neither.
+ */
 export async function GET() {
-  const { response } = await authorizeAttendance("read");
-  if (response) return response;
+  const session = await auth();
+  if (!session?.user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
 
   try {
-    return NextResponse.json(await listPunchActivities());
+    if (await hasPermission(session.user.role, "attendance", "read")) {
+      return NextResponse.json(await listPunchActivities());
+    }
+    const managed = await listPunchActivities({ managedBy: session.user.id });
+    if (managed.length === 0) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+    return NextResponse.json(managed);
   } catch (error) {
     return punchErrorResponse(error);
   }

@@ -117,6 +117,7 @@ model User {
   punchMemberships       PunchMember[]
   punchRecordsMadeUp     PunchRecord[] @relation("punchRecordPunchedBy")
   punchExemptionsMarked  PunchExemption[] @relation("punchExemptionCreatedBy")
+  punchActivitiesManaged PunchActivityManager[]
 }
 
 model Team {
@@ -359,7 +360,24 @@ model PunchActivity {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
-  members PunchMember[]
+  members  PunchMember[]
+  managers PunchActivityManager[]
+}
+
+// A user who keeps this activity's records without attendance:write: 補打卡, deleting punch
+// records, and 無需出席. They see only the activities they manage. Roster, activity settings,
+// share links and the manager list still need attendance:write.
+model PunchActivityManager {
+  id         String   @id @default(cuid())
+  activityId String
+  userId     String
+  createdAt  DateTime @default(now())
+
+  activity PunchActivity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  user     User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([activityId, userId])
+  @@index([userId])
 }
 
 // Roster entry. Attendance rate only counts rehearsals between joinedOn and leftOn.

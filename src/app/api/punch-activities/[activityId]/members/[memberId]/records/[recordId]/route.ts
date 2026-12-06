@@ -1,15 +1,18 @@
 import { NextResponse } from "next/server";
 import { deletePunchRecord } from "@/services/punch.service";
-import { authorizeAttendance, punchErrorResponse } from "../../../../../shared";
+import { authorizePunchActivity, punchErrorResponse } from "../../../../../shared";
 
 type Params = { params: Promise<{ activityId: string; memberId: string; recordId: string }> };
 
-/** DELETE /api/punch-activities/[activityId]/members/[memberId]/records/[recordId] */
+/**
+ * DELETE /api/punch-activities/[activityId]/members/[memberId]/records/[recordId]
+ * attendance:write or a manager of the activity.
+ */
 export async function DELETE(_request: Request, { params }: Params) {
-  const { response } = await authorizeAttendance("write");
+  const { activityId, memberId, recordId } = await params;
+  const { response } = await authorizePunchActivity(activityId, "records");
   if (response) return response;
 
-  const { activityId, memberId, recordId } = await params;
   try {
     await deletePunchRecord(activityId, memberId, recordId);
     return NextResponse.json({ success: true });

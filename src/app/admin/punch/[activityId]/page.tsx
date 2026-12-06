@@ -15,6 +15,7 @@ import {
   RefreshCw,
   Share2,
   Trash2,
+  UserCog,
   UserPlus,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -51,6 +52,7 @@ import { useAdminPermissions } from "@/contexts/admin-permissions";
 import {
   punchErrorMessages,
   punchExemptLabels,
+  punchManagerLabels,
   punchNavLabel,
   punchShareLabels,
 } from "@/lib/constants";
@@ -103,6 +105,9 @@ interface ActivityDetail {
   shareToken: string | null;
   dates: { date: string; count: number }[];
   members: MemberStats[];
+  managers: { userId: string; name: string | null }[];
+  /** Viewer may do 補打卡, delete punch records, and mark 無需出席 (attendance:write or a manager) */
+  canManageRecords: boolean;
 }
 
 interface UserResult {
@@ -179,6 +184,9 @@ export default function PunchActivityDetailPage() {
   const [editingMember, setEditingMember] = useState<MemberStats | null>(null);
   const [memberJoined, setMemberJoined] = useState("");
   const [memberLeft, setMemberLeft] = useState("");
+
+  // Per-activity managers dialog
+  const [managersOpen, setManagersOpen] = useState(false);
 
   // Member punch records dialog (補打卡)
   const [recordsMemberId, setRecordsMemberId] = useState<string | null>(null);
@@ -267,6 +275,26 @@ export default function PunchActivityDetailPage() {
     const ok = await send(`${apiBase}/members`, "POST", { userId, joinedOn });
     if (!ok) return;
     toast.success("已加入名單");
+    fetchDetail();
+  }
+
+  function openManagers() {
+    setSearch("");
+    setResults([]);
+    setManagersOpen(true);
+  }
+
+  async function handleAddManager(userId: string) {
+    const ok = await send(`${apiBase}/managers`, "POST", { userId });
+    if (!ok) return;
+    toast.success(punchManagerLabels.added);
+    fetchDetail();
+  }
+
+  async function handleRemoveManager(userId: string) {
+    const ok = await send(`${apiBase}/managers/${userId}`, "DELETE");
+    if (!ok) return;
+    toast.success(punchManagerLabels.removed);
     fetchDetail();
   }
 
@@ -437,6 +465,9 @@ export default function PunchActivityDetailPage() {
 
   const memberIds = new Set(detail.members.map((m) => m.userId));
   const searchResults = results.filter((u) => !memberIds.has(u.id));
+  const managerIds = new Set(detail.managers.map((m) => m.userId));
+  const managerSearchResults = results.filter((u) => !managerIds.has(u.id));
+  const { canManageRecords } = detail;
   const recordsMember = detail.members.find((m) => m.memberId === recordsMemberId) ?? null;
   const shareUrl = detail.shareToken && origin ? `${origin}/punch/shared/${detail.shareToken}` : "";
   const makeUpBounds = recordsMember ? makeUpRange(recordsMember) : null;
@@ -477,7 +508,11 @@ export default function PunchActivityDetailPage() {
             </p>
           </div>
           {canWrite && (
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" onClick={openManagers}>
+                <UserCog className="size-4" />
+                {punchManagerLabels.managers}
+              </Button>
               <Button variant="outline" onClick={openEditActivity}>
                 <Pencil className="size-4" />
                 編輯
@@ -791,13 +826,85 @@ export default function PunchActivityDetailPage() {
         </DialogContent>
       </Dialog>
 
+      {/* Per-activity managers */}
+      <Dialog open={managersOpen} onOpenChange={setManagersOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{punchManagerLabels.managers}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <ul className="divide-y rounded-md border">
+              {detail.managers.length === 0 ? (
+                <li className="p-3 text-center text-sm text-muted-foreground">
+                  {punchManagerLabels.none}
+                </li>
+              ) : (
+                detail.managers.map((m) => (
+                  <li
+                    key={m.userId}
+                    className="flex items-center justify-between gap-2 px-3 py-1.5 text-sm"
+                  >
+                    <span>{m.name ?? "—"}</span>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleRemoveManager(m.userId)}
+                      aria-label={`${punchManagerLabels.remove} ${m.name ?? ""}`}
+                    >
+                      {punchManagerLabels.remove}
+                    </Button>
+                  </li>
+                ))
+              )}
+            </ul>
+            <div className="space-y-2">
+              <Label htmlFor="manager-search">{punchManagerLabels.search}</Label>
+              <Input
+                id="manager-search"
+                value={search}
+                onChange={(e) => handleSearchChange(e.target.value)}
+              />
+            </div>
+            <div className="max-h-64 space-y-1 overflow-y-auto">
+              {search.trim() && managerSearchResults.length === 0 && (
+                <p className="text-sm text-muted-foreground">{punchManagerLabels.noResults}</p>
+              )}
+              {managerSearchResults.map((u) => (
+                <div
+                  key={u.id}
+                  className="flex items-center justify-between rounded-md border px-3 py-2"
+                >
+                  <div className="text-sm">
+                    <p className="font-medium">{u.name ?? "—"}</p>
+                    <p className="text-muted-foreground">{u.phone ?? u.email ?? ""}</p>
+                  </div>
+                  <Button
+                    size="sm"
+                    onClick={() => handleAddManager(u.id)}
+                    aria-label={`${punchManagerLabels.add} ${u.name ?? ""}`}
+                  >
+                    <Plus className="size-4" />
+                    {punchManagerLabels.add}
+                  </Button>
+                </div>
+              ))}
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setManagersOpen(false)}>
+              {punchManagerLabels.done}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       {/* Member punch records + make-up punch */}
       <Dialog open={!!recordsMember} onOpenChange={(open) => !open && setRecordsMemberId(null)}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{recordsMember?.name ?? ""}</DialogTitle>
           </DialogHeader>
-          {canWrite && recordsMember && makeUpBounds && (
+          {canManageRecords && recordsMember && makeUpBounds && (
             <form onSubmit={handleMakeUp} className="space-y-2">
               <Label htmlFor="makeup-date">日期</Label>
               {/* On a phone the date takes its own line, so the dialog does not overflow */}
@@ -854,7 +961,7 @@ export default function PunchActivityDetailPage() {
                               {formatTaipeiClock(record.punchedAt)}
                             </span>
                           )}
-                          {canWrite && (
+                          {canManageRecords && (
                             <Button
                               variant="ghost"
                               size="sm"
@@ -872,7 +979,7 @@ export default function PunchActivityDetailPage() {
                             status={punchExemptLabels.exempt}
                             actor={exemption.createdBy?.name}
                           />
-                          {canWrite && (
+                          {canManageRecords && (
                             <Button
                               variant="outline"
                               size="sm"
@@ -887,7 +994,7 @@ export default function PunchActivityDetailPage() {
                         <>
                           {/* The only state that needs a decision, so it is not muted */}
                           <span>{punchExemptLabels.absent}</span>
-                          {canWrite && (
+                          {canManageRecords && (
                             <Button
                               variant="outline"
                               size="sm"
