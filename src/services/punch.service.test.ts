@@ -491,6 +491,12 @@ describe("punch.service", () => {
       ]);
     });
 
+    it("lists nothing for an empty user id instead of every activity", async () => {
+      expect(await listPunchActivities({ managedBy: "" })).toEqual([]);
+      expect(await listPunchActivities({ managedBy: undefined })).toEqual([]);
+      expect(mockPrisma.punchActivity.findMany).not.toHaveBeenCalled();
+    });
+
     it("lists only the activities the user manages", async () => {
       mockPrisma.punchActivity.findMany.mockResolvedValue([]);
 
@@ -523,6 +529,13 @@ describe("punch.service", () => {
 
       mockPrisma.punchActivityManager.findFirst.mockResolvedValueOnce(null);
       expect(await managesAnyPunchActivity("u1")).toBe(false);
+    });
+
+    it("is false for an empty user id without querying", async () => {
+      expect(await isPunchActivityManager("act-1", "")).toBe(false);
+      expect(await managesAnyPunchActivity("")).toBe(false);
+      expect(mockPrisma.punchActivityManager.findUnique).not.toHaveBeenCalled();
+      expect(mockPrisma.punchActivityManager.findFirst).not.toHaveBeenCalled();
     });
   });
 

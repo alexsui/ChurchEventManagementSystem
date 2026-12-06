@@ -12,16 +12,19 @@ After this change, a user with `attendance:write` opens an activity on `/admin/p
 
 - [x] (2026-12-06) Agreed with the user: per-activity managers instead of a new role. Managers may delete punch records, including self check-ins.
 - [x] (2026-12-06) Worktree `../church-event-punch-managers`, branch `feature/punch-managers` from `origin/dev` f306039.
-- [ ] Schema `PunchActivityManager` + migration; apply to the local DB.
-- [ ] Service: managers in the activity detail, `listPunchActivities({ managedBy })`, `isPunchActivityManager`, `managesAnyPunchActivity`, `addPunchManager`, `removePunchManager`.
-- [ ] API: per-activity guard; record routes accept managers; detail returns `canManageRecords`; list returns managed activities; managers POST/DELETE; `/api/me/permissions` returns `punchManager`.
-- [ ] UI: 管理者 dialog; record actions gated by `canManageRecords`; sidebar and site header show the admin area to managers.
-- [ ] Unit tests, e2e tests, tsc, lint, build, migration check.
-- [ ] Review, docs (design doc, ARCHITECTURE, role-permissions), move this plan to completed.
+- [x] (2026-12-06) Schema `PunchActivityManager` and migration `20261206022355_punch_activity_manager` (CREATE TABLE, two indexes, two cascading foreign keys; nothing dropped). Applied to the local Docker DB.
+- [x] (2026-12-06) Service: managers in the activity detail, `listPunchActivities({ managedBy })`, `isPunchActivityManager`, `managesAnyPunchActivity`, `addPunchManager`, `removePunchManager`.
+- [x] (2026-12-06) API: `authorizePunchActivity` guard; record and exemption routes accept managers; detail returns `canManageRecords`; list returns managed activities; managers POST/DELETE; `/api/me/permissions` returns `punchManager`.
+- [x] (2026-12-06) UI: 管理者 dialog; record actions gated by `canManageRecords`; sidebar and site header show the admin area to managers. Screenshots checked at desktop and 375px width.
+- [x] (2026-12-06) Subagent review: no critical or important findings. Fixed: an empty user id now lists or matches nothing (it could have matched every activity); the activity page shows 找不到此打卡活動 on 403 instead of loading forever; `authorizePunchActivity` has unit tests (`src/app/api/punch-activities/shared.test.ts`). Not changed: a removed manager who copied the share link keeps it until it is regenerated (same as any former reader); a manager on the roster can make up or excuse their own dates (same as `attendance:write`; the actor is recorded).
+- [x] (2026-12-06) Unit: 305 passed. `tsc` clean. ESLint clean on changed files. `npm run build` OK. `npx tsx prisma/safe-migrate.ts --check-only`: all migrations pass. Punch e2e: 24 passed (4 new). Full e2e before the review fixes: 70 passed, 3 failed (the known `1-auth` and `3-public-event` ×2).
+- [x] (2026-12-06) Docs: `docs/design-docs/features/punch-managers.md`, ARCHITECTURE Punch section and data model, role-permissions sidebar table, design-docs index.
+- [ ] Rollout (needs the user's go-ahead): migrate the Neon dev branch by hand, push `dev`, smoke test, then merge to `main` (production migrates in its build). Then move this plan to completed.
 
 ## Surprises & Discoveries
 
-(none yet)
+- Before this change a 一般會員 could never reach `/admin/punch/<id>`, so the page only handled 404. A manager can now reach the page for an activity they do not manage, and the API answers 403, which left the page on 載入中. It now treats 403 like 404.
+- One punch e2e run right after editing files failed in the existing 無需出席 test. The next three runs passed. The failure output was overwritten before it was read, so the cause is unknown; a slow first compile after the edit is the likeliest guess.
 
 ## Decision Log
 

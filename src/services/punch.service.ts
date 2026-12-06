@@ -128,10 +128,15 @@ async function requireActivity(activityId: string) {
   return activity;
 }
 
-/** All activities, or only the ones `managedBy` is a manager of. */
+/**
+ * All activities, or only the ones `managedBy` is a manager of. An empty `managedBy` lists
+ * nothing rather than everything.
+ */
 export async function listPunchActivities(options: { managedBy?: string } = {}) {
+  const scoped = "managedBy" in options;
+  if (scoped && !options.managedBy) return [];
   const activities = await prisma.punchActivity.findMany({
-    where: options.managedBy ? { managers: { some: { userId: options.managedBy } } } : undefined,
+    where: scoped ? { managers: { some: { userId: options.managedBy } } } : undefined,
     orderBy: { startDate: "desc" },
     include: { _count: { select: { members: true } } },
   });
@@ -527,6 +532,7 @@ export async function deletePunchExemption(
 
 /** Whether the user manages this activity (補打卡, deleting punch records, 無需出席). */
 export async function isPunchActivityManager(activityId: string, userId: string) {
+  if (!userId) return false;
   const manager = await prisma.punchActivityManager.findUnique({
     where: { activityId_userId: { activityId, userId } },
     select: { id: true },
@@ -536,6 +542,8 @@ export async function isPunchActivityManager(activityId: string, userId: string)
 
 /** Whether the user manages any activity, which gives them the 打卡管理 admin page. */
 export async function managesAnyPunchActivity(userId: string) {
+  // Without this, Prisma would drop an undefined filter and match any manager row
+  if (!userId) return false;
   const manager = await prisma.punchActivityManager.findFirst({
     where: { userId },
     select: { id: true },

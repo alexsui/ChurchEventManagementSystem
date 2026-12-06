@@ -19,6 +19,7 @@ feature — what approach was chosen and why.
 | Pagination               | [pagination.md](features/pagination.md)                             | Offset-based pagination for users and events list APIs      |
 | Punch Share Link         | [punch-share-link.md](features/punch-share-link.md)                 | Public read-only attendance link behind a random token      |
 | Punch 無需出席           | [punch-exemption.md](features/punch-exemption.md)                   | Excuse a member from a rehearsal so it is not counted       |
+| Punch Managers           | [punch-managers.md](features/punch-managers.md)                     | Let a team leader keep one activity's punch records         |
 | Custom Registration Form | [custom-registration-form.md](features/custom-registration-form.md) | Per-event custom registration fields and admin form builder |
 
 ## Architecture Decision Records

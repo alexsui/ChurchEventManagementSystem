@@ -560,6 +560,10 @@ test.describe("打卡 (punch) activity", () => {
     for (const [label, request] of forbidden) {
       expect((await request).status(), label).toBe(403);
     }
+
+    // Another activity's page says it cannot be found instead of loading forever
+    await manager.goto(`/admin/punch/${otherActivityId}`);
+    await expect(manager.getByText("找不到此打卡活動")).toBeVisible();
     await manager.context().close();
 
     // A user with only attendance:read can view but not keep records

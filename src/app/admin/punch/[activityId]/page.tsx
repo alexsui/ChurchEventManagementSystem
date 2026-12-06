@@ -194,7 +194,8 @@ export default function PunchActivityDetailPage() {
 
   const fetchDetail = useCallback(async () => {
     const res = await fetch(apiBase);
-    if (res.status === 404) {
+    // 403: not (or no longer) a manager of this activity, e.g. a 一般會員 manager on another one
+    if (res.status === 404 || res.status === 403) {
       setNotFound(true);
       return;
     }
